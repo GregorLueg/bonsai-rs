@@ -27,11 +27,12 @@
 //! proposals are discarded; branch lengths belong to search steps 4 and 7.
 
 use crate::errors::BonsaiErrors;
+use crate::model::global::UpSide;
 use crate::model::global::UpState;
 use crate::model::likelihood::NodeState;
 use crate::search::live::{LiveTree, MoveEdit, Topology};
 use crate::search::polytomy::{CentreStar, Splice, splice_edits, splice_star};
-use crate::search::spr::{Row, RowStore, UpSide, assemble, root_up, up_step};
+use crate::search::spr::{Row, RowStore, assemble, root_up, up_step};
 use crate::search::star::{StarParams, StarResult, StarSelection, resolve_star};
 use crate::search::{Leaves, leaf_words, leaves_below, settle, settled_down, tree_loglik};
 use crate::tree::{NO_NODE, Tree};
@@ -1658,60 +1659,12 @@ pub fn nni<T: BonsaiFloat>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::global::optimise_branch_lengths;
+    use crate::search::fixtures::{dataset, leaf_sets, optimised};
+
     use crate::search::polytomy::resolve_polytomies;
-    use crate::tree::simulate::{SimulationParams, robinson_foulds, simulate_binary, splits};
-    use crate::tree::{NO_NODE, simulate::SimulatedData};
+    use crate::tree::NO_NODE;
+    use crate::tree::simulate::{robinson_foulds, splits};
     use std::collections::HashSet;
-
-    /// A small simulated dataset.
-    ///
-    /// ### Params
-    ///
-    /// * `n_leaves` - Number of leaves, a power of two
-    /// * `n_features` - Number of features
-    /// * `seed` - Simulation seed
-    ///
-    /// ### Returns
-    ///
-    /// The dataset with its precisions already formed.
-    fn dataset(n_leaves: usize, n_features: usize, seed: u64) -> (SimulatedData<f64>, Vec<f64>) {
-        let data = simulate_binary::<f64>(Some(SimulationParams {
-            n_leaves,
-            n_features,
-            seed,
-            ..SimulationParams::default()
-        }))
-        .expect("simulate");
-        let precisions = data.precisions();
-        (data, precisions)
-    }
-
-    /// Leaves below every node of a tree.
-    ///
-    /// ### Params
-    ///
-    /// * `tree` - The tree
-    ///
-    /// ### Returns
-    ///
-    /// One sorted leaf set per node.
-    fn leaf_sets(tree: &Tree) -> Vec<Vec<u32>> {
-        let mut sets: Vec<Vec<u32>> = vec![Vec::new(); tree.n_nodes()];
-        for leaf in 0..tree.n_leaves() {
-            sets[leaf].push(leaf as u32);
-        }
-        for node in tree.internal_postorder() {
-            let mut here: Vec<u32> = tree
-                .children(node)
-                .iter()
-                .flat_map(|&c| sets[c as usize].clone())
-                .collect();
-            here.sort_unstable();
-            sets[node as usize] = here;
-        }
-        sets
-    }
 
     /// Canonicalise a leaf set into a split key the way `splits` does.
     ///
@@ -1734,35 +1687,6 @@ mod tests {
         };
         out.sort_unstable();
         out
-    }
-
-    /// A starting tree with its branch lengths optimised, as search step 4
-    /// leaves them.
-    ///
-    /// The interchanges of step 6 run after the global branch-length
-    /// optimisation of step 4, and they are a topology search: run them on a
-    /// tree whose branches are all at their default and the landscape they read
-    /// is dominated by the branch lengths being wrong rather than by the shape.
-    ///
-    /// ### Params
-    ///
-    /// * `tree` - Starting topology
-    /// * `leaves` - The leaf data
-    ///
-    /// ### Returns
-    ///
-    /// The tree with its branch lengths optimised.
-    fn optimised(tree: &Tree, leaves: Leaves<'_, f64>) -> Tree {
-        let mut tree = tree.clone();
-        let mut state = NodeState::new(
-            tree.n_nodes(),
-            leaves.n_features,
-            leaves.means,
-            leaves.precisions,
-        )
-        .expect("state");
-        optimise_branch_lengths(&mut tree, &mut state, None).expect("branch lengths");
-        tree
     }
 
     #[test]

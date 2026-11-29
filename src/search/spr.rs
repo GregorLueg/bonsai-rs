@@ -49,7 +49,7 @@
 //! SPEC.md section 9.4 records for the interchanges.
 
 use crate::errors::BonsaiErrors;
-use crate::model::global::{LOGLIK_SCALE_FLOOR, up_part};
+use crate::model::global::{LOGLIK_SCALE_FLOOR, UpSide, eff_feature, up_step_into};
 use crate::model::likelihood::NodeState;
 use crate::model::merge::EffLeaf;
 use crate::model::place::{PlacementParams, place, place_walk};
@@ -60,7 +60,7 @@ use crate::search::masked::{
 };
 #[cfg(debug_assertions)]
 use crate::search::polytomy::splice_result;
-use crate::search::polytomy::{CentreStar, splice_edits};
+use crate::search::polytomy::{CentreStar, build_centre_star, splice_edits};
 #[cfg(any(test, debug_assertions))]
 use crate::search::split_fingerprint_with;
 use crate::search::star::{StarParams, StarResult, resolve_star};
@@ -1189,8 +1189,7 @@ impl<'a, T: BonsaiFloat> LazyRows<'a, T> {
 
 /// The star around a node, read off rows rather than off a settled tree.
 ///
-/// The same star [`centre_star`] builds, in the same member order, which the
-/// primitive's pair scan and tie-breaking read.
+/// The same star [`centre_star`] builds, through [`build_centre_star`].
 ///
 /// ### Params
 ///
@@ -1207,47 +1206,21 @@ pub(crate) fn lazy_centre_star<T: BonsaiFloat>(
     rows: &LazyRows<'_, T>,
     centre: u32,
 ) -> Result<CentreStar<T>, BonsaiErrors> {
-    if centre as usize >= tree.n_nodes() {
-        return Err(BonsaiErrors::NodeOutOfRange {
-            index: centre as usize,
-            n_nodes: tree.n_nodes(),
-        });
-    }
-    let kids = tree.children(centre);
-    if kids.is_empty() {
-        return Err(BonsaiErrors::MalformedTree {
-            reason: format!("node {centre} is a leaf and has no star around it"),
-        });
-    }
-
-    let p = rows.p;
-    let parent = tree.parent(centre);
-    let n = kids.len() + usize::from(parent.is_some());
-    let mut star = CentreStar {
+    build_centre_star(
+        tree,
+        rows.p,
         centre,
-        member_nodes: Vec::with_capacity(n),
-        has_upstream: parent.is_some(),
-        deleted: Vec::new(),
-        means: Vec::with_capacity(n * p),
-        precisions: Vec::with_capacity(n * p),
-        branch: Vec::with_capacity(n),
-        n_features: p,
-    };
-    for &child in kids {
-        let (m, w) = rows.down_row(child);
-        star.member_nodes.push(child);
-        star.means.extend_from_slice(m);
-        star.precisions.extend_from_slice(w);
-        star.branch.push(tree.branch(child));
-    }
-    if let Some(par) = parent {
-        let above = rows.up_row(centre);
-        star.member_nodes.push(par);
-        star.means.extend_from_slice(&above.0);
-        star.precisions.extend_from_slice(&above.1);
-        star.branch.push(tree.branch(centre));
-    }
-    Ok(star)
+        |child, m, w| {
+            let (mc, wc) = rows.down_row(child);
+            m.extend_from_slice(mc);
+            w.extend_from_slice(wc);
+        },
+        |m, w| {
+            let above = rows.up_row(centre);
+            m.extend_from_slice(&above.0);
+            w.extend_from_slice(&above.1);
+        },
+    )
 }
 
 /// The up row of a root: nothing outside it.
@@ -1266,19 +1239,10 @@ pub(crate) fn root_up<T: BonsaiFloat>(p: usize) -> Row<T> {
     )
 }
 
-/// What [`up_step`] reads besides the parent's own up row.
-pub(crate) enum UpSide<'r, T> {
-    /// The parent is binary: the other child's branch and down row.
-    Sibling(f64, &'r [T], &'r [T]),
-    /// Anything else: the parent's down row, then the node's branch and down
-    /// row, which is peeled back off the parent's total.
-    Parent(&'r [T], &'r [T], f64, &'r [T], &'r [T]),
-}
-
-/// One node's up row from its parent's.
+/// One node's up row from its parent's, in a fresh row.
 ///
-/// [`crate::model::global::UpState::sweep`]'s per-node step, shared by
-/// [`LazyRows`] and [`crate::search::masked`] so all give the same bits.
+/// [`up_step_into`] into a new allocation, for the lazy rows and the masked
+/// views, which cache rows by node.
 ///
 /// ### Params
 ///
@@ -1296,44 +1260,17 @@ pub(crate) fn up_step<T: BonsaiFloat>(
     up_a: (&[T], &[T]),
     side: UpSide<'_, T>,
 ) -> Row<T> {
-    let (up_m, up_w) = up_a;
-    let p = up_m.len();
-    let is_root = parent_is_root;
+    let p = up_a.0.len();
     let mut m_out = vec![T::zero(); p];
     let mut w_out = vec![T::zero(); p];
-    match side {
-        UpSide::Sibling(t_o, m_o, w_o) => {
-            for g in 0..p {
-                let (w_up, m_up) = up_part(is_root, t_a, up_w[g], up_m[g]);
-                let wo = wide(w_o[g]);
-                let wdo = wo / (1.0 + t_o * wo);
-                let mo = wide(m_o[g]);
-                let tot = wdo + w_up;
-                w_out[g] = narrow(tot);
-                m_out[g] = narrow(mo + (m_up - mo) * (w_up / tot));
-            }
-        }
-        UpSide::Parent(m_a, w_a, t_c, m_c, w_c) => {
-            for g in 0..p {
-                let (w_up, m_up) = up_part(is_root, t_a, up_w[g], up_m[g]);
-                let ma = wide(m_a[g]);
-                let tot = wide(w_a[g]) + w_up;
-                let m_tot = ma + (m_up - ma) * (w_up / tot);
-                let wc = wide(w_c[g]);
-                let wdc = wc / (1.0 + t_c * wc);
-                let rest = tot - wdc;
-                let mc = wide(m_c[g]);
-                w_out[g] = narrow(rest);
-                m_out[g] = narrow(m_tot + (m_tot - mc) * (wdc / rest));
-            }
-        }
-    }
+    up_step_into(parent_is_root, t_a, up_a, side, (&mut m_out, &mut w_out));
     (m_out.into_boxed_slice(), w_out.into_boxed_slice())
 }
 
 /// The whole tree collapsed onto one node, from its down and up rows.
 ///
-/// Shared by [`LazyRows::eff_leaf`] and the masked views; see there.
+/// Shared by [`LazyRows::eff_leaf`] and the masked views; see there. Per
+/// feature it is [`eff_feature`]; at the root the down row alone.
 ///
 /// ### Params
 ///
@@ -1353,21 +1290,22 @@ pub(crate) fn eff_step<T: BonsaiFloat>(
 ) -> Row<T> {
     let (m_down, w_down) = down;
     let (m_up, w_up) = up;
+    if is_root {
+        return (m_down.into(), w_down.into());
+    }
     let p = m_down.len();
     let mut m = vec![T::zero(); p];
     let mut w = vec![T::zero(); p];
     for g in 0..p {
-        let w_above = if is_root {
-            0.0
-        } else {
-            let wu = wide(w_up[g]);
-            wu / (1.0 + t * wu)
-        };
-        let below = wide(w_down[g]);
-        let total = below + w_above;
-        let md = wide(m_down[g]);
-        m[g] = narrow(md + (wide(m_up[g]) - md) * (w_above / total));
-        w[g] = narrow(total);
+        let (mg, wg) = eff_feature(
+            t,
+            wide(m_down[g]),
+            wide(w_down[g]),
+            wide(m_up[g]),
+            wide(w_up[g]),
+        );
+        m[g] = narrow(mg);
+        w[g] = narrow(wg);
     }
     (m.into_boxed_slice(), w.into_boxed_slice())
 }
@@ -2821,10 +2759,10 @@ mod tests {
     use crate::model::global::UpState;
     use crate::model::global::optimise_branch_lengths;
     use crate::model::place::attachment_score;
+    use crate::search::fixtures::{dataset, optimised};
     use crate::search::polytomy::{CentreStar, centre_star};
-    use crate::tree::simulate::{
-        SimulatedData, SimulationParams, robinson_foulds, simulate_binary, splits,
-    };
+    use crate::search::settle;
+    use crate::tree::simulate::{robinson_foulds, splits};
     use approx::assert_relative_eq;
 
     /// The whole tree collapsed onto every node, over the whole arena.
@@ -2876,82 +2814,6 @@ mod tests {
             }
         }
         (means, precisions)
-    }
-
-    /// Settle a tree's down and up rows, over the whole arena.
-    ///
-    /// The independent reference [`LazyRows`] is checked against.
-    ///
-    /// ### Params
-    ///
-    /// * `tree` - The tree
-    /// * `leaves` - The leaf data
-    ///
-    /// ### Returns
-    ///
-    /// The settled rows and the tree loglikelihood, or the error the state
-    /// allocation failed with.
-    fn settle<T: BonsaiFloat>(
-        tree: &Tree,
-        leaves: Leaves<'_, T>,
-    ) -> Result<(NodeState<T>, UpState<T>, f64), BonsaiErrors> {
-        let mut down = NodeState::new(
-            tree.n_nodes(),
-            leaves.n_features,
-            leaves.means,
-            leaves.precisions,
-        )?;
-        let loglik = down.prune(tree);
-        let mut up = UpState::new(tree.n_nodes(), leaves.n_features);
-        up.sweep(tree, &down);
-        Ok((down, up, loglik))
-    }
-
-    /// A small simulated dataset.
-    ///
-    /// ### Params
-    ///
-    /// * `n_leaves` - Number of leaves, a power of two
-    /// * `n_features` - Number of features
-    /// * `seed` - Simulation seed
-    ///
-    /// ### Returns
-    ///
-    /// The dataset with its precisions already formed.
-    fn dataset(n_leaves: usize, n_features: usize, seed: u64) -> (SimulatedData<f64>, Vec<f64>) {
-        let data = simulate_binary::<f64>(Some(SimulationParams {
-            n_leaves,
-            n_features,
-            seed,
-            ..SimulationParams::default()
-        }))
-        .expect("simulate");
-        let precisions = data.precisions();
-        (data, precisions)
-    }
-
-    /// A starting tree with its branch lengths optimised, as search step 4
-    /// leaves them.
-    ///
-    /// ### Params
-    ///
-    /// * `tree` - Starting topology
-    /// * `leaves` - The leaf data
-    ///
-    /// ### Returns
-    ///
-    /// The tree with its branch lengths optimised.
-    fn optimised(tree: &Tree, leaves: Leaves<'_, f64>) -> Tree {
-        let mut tree = tree.clone();
-        let mut state = NodeState::new(
-            tree.n_nodes(),
-            leaves.n_features,
-            leaves.means,
-            leaves.precisions,
-        )
-        .expect("state");
-        optimise_branch_lengths(&mut tree, &mut state, None).expect("branch lengths");
-        tree
     }
 
     /// The tree search steps 1 to 4 leave for step 5.

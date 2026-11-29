@@ -1349,6 +1349,7 @@ pub fn star_tree_with<T: BonsaiFloat, C: CandidatePairs<T>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::search::fixtures::leaf_sets;
 
     use crate::model::likelihood::NodeState;
     use crate::tree::simulate::splits;
@@ -1600,32 +1601,6 @@ mod tests {
     fn loglik(tree: &Tree, m: &[f64], w: &[f64], p: usize) -> f64 {
         let mut state = NodeState::new(tree.n_nodes(), p, m, w).expect("state");
         state.prune(tree)
-    }
-
-    /// Leaves below every node of a tree.
-    ///
-    /// ### Params
-    ///
-    /// * `tree` - The tree
-    ///
-    /// ### Returns
-    ///
-    /// One sorted leaf set per node.
-    fn leaf_sets(tree: &Tree) -> Vec<Vec<u32>> {
-        let mut sets: Vec<Vec<u32>> = vec![Vec::new(); tree.n_nodes()];
-        for leaf in 0..tree.n_leaves() {
-            sets[leaf].push(leaf as u32);
-        }
-        for node in tree.internal_postorder() {
-            let mut here: Vec<u32> = tree
-                .children(node)
-                .iter()
-                .flat_map(|&c| sets[c as usize].clone())
-                .collect();
-            here.sort_unstable();
-            sets[node as usize] = here;
-        }
-        sets
     }
 
     #[test]

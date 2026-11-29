@@ -11,6 +11,8 @@ use std::collections::VecDeque;
 
 pub mod bounds;
 pub mod candidates;
+#[cfg(test)]
+mod fixtures;
 pub(crate) mod live;
 pub(crate) mod masked;
 pub mod nni;

@@ -451,6 +451,47 @@ pub fn centre_star<T: BonsaiFloat>(
     up: &UpState<T>,
     centre: u32,
 ) -> Result<CentreStar<T>, BonsaiErrors> {
+    build_centre_star(
+        tree,
+        down.n_features(),
+        centre,
+        |child, m, w| {
+            m.extend_from_slice(down.means(child));
+            w.extend_from_slice(down.precisions(child));
+        },
+        |m, w| {
+            m.extend_from_slice(up.means(centre));
+            w.extend_from_slice(up.precisions(centre));
+        },
+    )
+}
+
+/// The star around a node, wherever its rows live.
+///
+/// Children first in the tree's order, then the upstream member with the
+/// centre's own branch: the member order the primitive's pair scan and
+/// tie-breaking read, so every caller must build through here.
+///
+/// ### Params
+///
+/// * `tree` - The tree
+/// * `p` - Number of features
+/// * `centre` - Internal node to build the star around
+/// * `push_down` - Appends a child's down means and precisions
+/// * `push_up` - Appends the centre's up means and precisions; called only
+///   when the centre has a parent
+///
+/// ### Returns
+///
+/// The star, or `NodeOutOfRange` for an index outside the arena, or
+/// `MalformedTree` if the centre is a leaf.
+pub(crate) fn build_centre_star<T: BonsaiFloat>(
+    tree: &Tree,
+    p: usize,
+    centre: u32,
+    mut push_down: impl FnMut(u32, &mut Vec<T>, &mut Vec<T>),
+    push_up: impl FnOnce(&mut Vec<T>, &mut Vec<T>),
+) -> Result<CentreStar<T>, BonsaiErrors> {
     if centre as usize >= tree.n_nodes() {
         return Err(BonsaiErrors::NodeOutOfRange {
             index: centre as usize,
@@ -464,7 +505,6 @@ pub fn centre_star<T: BonsaiFloat>(
         });
     }
 
-    let p = down.n_features();
     let parent = tree.parent(centre);
     let n = kids.len() + usize::from(parent.is_some());
     let mut star = CentreStar {
@@ -480,14 +520,12 @@ pub fn centre_star<T: BonsaiFloat>(
 
     for &child in kids {
         star.member_nodes.push(child);
-        star.means.extend_from_slice(down.means(child));
-        star.precisions.extend_from_slice(down.precisions(child));
+        push_down(child, &mut star.means, &mut star.precisions);
         star.branch.push(tree.branch(child));
     }
     if let Some(par) = parent {
         star.member_nodes.push(par);
-        star.means.extend_from_slice(up.means(centre));
-        star.precisions.extend_from_slice(up.precisions(centre));
+        push_up(&mut star.means, &mut star.precisions);
         star.branch.push(tree.branch(centre));
     }
     Ok(star)

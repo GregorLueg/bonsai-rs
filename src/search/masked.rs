@@ -18,12 +18,13 @@
 //! an accepted move in one relabel that lands on the numbering the built path
 //! would give.
 
+use crate::model::global::UpSide;
 use crate::model::merge::EffLeaf;
 use crate::model::place::Walk;
 use crate::search::live::{LiveTree, MoveEdit};
 use crate::search::polytomy::{CentreStar, RESOLVED_STAR_MEMBERS, splice_edits};
 use crate::search::split_hash;
-use crate::search::spr::{Row, RowStore, UpSide, eff_step, fixed, root_up, up_step};
+use crate::search::spr::{Row, RowStore, eff_step, fixed, root_up, up_step};
 use crate::search::star::StarResult;
 use crate::tree::NO_NODE;
 use crate::utils::kernels::prune_general;

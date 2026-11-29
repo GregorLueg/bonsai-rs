@@ -26,14 +26,15 @@
 //!
 //! ### Parallelism
 //!
-//! Three axes, and only three: candidate pairs within a merge round
-//! (`search::star`), the pairs whose bounds are being rebuilt (`search::bounds`)
-//! and features at ingest. The feature-axis kernels are sequential by design, so
-//! nothing here nests.
+//! Over tree structure; the feature-axis kernels are sequential by design.
+//! The axes are candidate pairs within a merge round (`search::star`), the
+//! pairs whose bounds are being rebuilt (`search::bounds`), the nodes of one
+//! level in the prune and the up sweep, the nodes in the branch solve, the
+//! edges in NNI's scans and SPR's proposals in chunks. Ingest alone runs over
+//! features. The one nesting is a star of at least `search::star::PAR_PAIRS_MIN`
+//! pairs met inside an SPR or NNI scan.
 //!
-//! The tree sweeps are sequential. They are a small enough share of a run that
-//! parallelising them buys nothing measurable; see `docs/PERFORMANCE.md`. Every
-//! prune goes through `model::likelihood::NodeState`.
+//! Every prune goes through `model::likelihood::NodeState`.
 
 #![warn(missing_docs)]
 // Indexed loops are what the numeric kernels want. Rewriting them as zipped

@@ -174,7 +174,7 @@ def bonsai(
     start: Start = "linkage",
     search: Search = "approximate",
     min_signal_to_noise: float | None = None,
-    reroot: bool = True,
+    reroot: bool = False,
     verbose: int = 0,
 ) -> BonsaiResult:
     """Reconstruct a tree from per-cell means and error bars.
@@ -232,7 +232,7 @@ def bonsai_from_counts(
     search: Search = "approximate",
     min_signal_to_noise: float | None = None,
     max_amplification: float | None = None,
-    reroot: bool = True,
+    reroot: bool = False,
     verbose: int = 0,
 ) -> BonsaiResult:
     """Raw counts to tree: `sanity`, `from_sanity`, then `bonsai`.

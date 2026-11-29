@@ -10,8 +10,13 @@ Input is per-cell means *and* error bars; output is a tree, not coordinates.
     0
 
 From raw UMIs, `bonsai_from_counts` runs Sanity first and is the path to use.
-With your own means and error bars, call `bonsai` directly.
+With your own means and error bars, call `bonsai` directly. On an `AnnData`,
+with the `anndata` extra:
+
+    >>> res = bs.anndata.bonsai(adata, layer="counts")
 """
+
+from typing import TYPE_CHECKING
 
 from . import datasets
 from ._bonsai_rs import BonsaiError, __core_version__, __version__, gpu_available
@@ -34,6 +39,9 @@ from .tree import (
     to_newick,
     tree_distances,
 )
+
+if TYPE_CHECKING:
+    from . import _anndata as anndata  # noqa: F401
 
 __all__ = [
     "BonsaiError",
@@ -60,3 +68,17 @@ __all__ = [
     "to_newick",
     "tree_distances",
 ]
+
+
+def __getattr__(name: str) -> object:
+    # `anndata` imports the `anndata` package, an optional extra. Resolving it
+    # lazily keeps `import bonsai_rs` working without it.
+    if name == "anndata":
+        try:
+            from . import _anndata
+        except ImportError as e:
+            raise ImportError(
+                "bonsai_rs.anndata needs anndata: uv add 'bonsai-rs[anndata]'"
+            ) from e
+        return _anndata
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

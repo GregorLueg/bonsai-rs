@@ -106,6 +106,7 @@ Counts to tree end to end is in [comparison](COMPARISON.md).
 | 2026-09-27 | SPR on a live tree with stable ids, accepted moves applied to the changed paths only | step 5 384.0 s to 151.8 s at 65,536 and 1,244.5 s to 321.7 s at 131,072; SPR 65k to 131k `n^1.08`; identical trees |
 | 2026-09-27 | NNI lazy phase on the live tree, with a gain index and per-round up rows | step 6 69.1 s to 41.2 s at 131,072, flat below 25,000 where the edge scans dominate; identical trees on twelve sets |
 | 2026-11-17 | Linkage `merge_adjacency` rewrites neighbour lists in place instead of re-sorting each one per merge | `linkage_tree` 3.08 to 3.19 s to 1.61 to 1.72 s at 50,000 by 100 (cnv-sc-rs bins, ten threads), identical cell groups; the merge loop is serial and was most of the busy samples |
+| 2026-11-30 | Polytomy scan resolves its stars in parallel batches, keeping the first merge in post-order | step 8 6.0 s to 3.2 s at 25,000 by 2,846 (`f32`, Rust Sanity route), identical trees at 5,000, 10,000 and 25,000; the scan was serial, main thread 83 per cent busy and workers 16 |
 
 The big wins all stop materialising things: lazy rows form only what a proposal
 reads, the NNI filter tests the star result instead of building a tree, the slot
@@ -143,6 +144,11 @@ slot per node, the NNI scan breaks ties on the lower node id.
 | 2026-09-25 | Branch tolerance 1e-8 or 1e-7 on steps 4 and 7 instead of 1e-10 | saves 5 to 25 s; at 1e-8 landed in the worse basin at both 5,000 and 10,000, recovery 0.67 to 0.54 and 0.48 to 0.38; one draw each, see [How much one real-data run says](#how-much-one-real-data-run-says) |
 | 2026-09-25 | Repeating a discarded SPR proposal from its previous target alone | step 5 43.3 s to 37.1 s at 5,000, 490 nats worse after step 5; one draw, inside the spread, so not proven harmful but not worth 14 per cent |
 | 2026-09-27 | Writing rows element by element in the up and effective-leaf steps to skip zero-filling | slower; the loops stopped vectorising |
+| 2026-11-30 | SPR lookahead: topping a small parallel region up with a prefix of the next chunk, scored on the same tree, dropped on acceptance | identical trees, SPR 20.8 s to 29.4 s at 5,000 and 47.2 s to 70.6 s at 10,000; a recheck costs about 2 ms and a fresh beam proposal 4.7 ms, so a recheck region waits on its slowest beam, and most lookahead is thrown away |
+| 2026-11-30 | Scoring a beam node's neighbours in parallel, deciding in order | identical trees, SPR 18.2 s to 19.7 s at 5,000 and 41.4 s to 46.3 s at 10,000; nested fork-join on a busy pool |
+| 2026-11-30 | `split_derivative` terms in blocks of 64, summed in order | identical bits, NNI 6.6 s to 7.2 s at 10,000; LLVM already vectorises the divisions (`fdiv.2d`) and keeps the reduction in order |
+| 2026-11-30 | `RAYON_NUM_THREADS=8`, keeping the search off the two efficiency cores | 66.6 s against 66.1 s at 10,000, flat |
+| 2026-11-30 | `VECLIB_MAXIMUM_THREADS=1` under the linkage's NN-descent GEMM | 9.7 s against 10.1 s at 25,000, inside noise, though Accelerate runs about 30 threads of its own beside rayon's ten |
 
 ## Notes
 
@@ -162,11 +168,39 @@ slot per node, the NNI scan breaks ties on the lower node id.
   that moved something (`O(n)` each, growing `n^1.96` from 8k to 32k) and
   re-proposing rechecked moves one at a time, 31 per cent of SPR's wall time.
   The accept path only mattered once those were gone.
+- **The efficiency cores behind SPR's idle threads.** 2026-11-30: eight threads
+  time the same as ten. The regions are simply too small.
 
 The acceptance path did come back later. Once proposals were cheap, the
 `O(n p)` state copy per accepted move was 23 of 42 s in SPR's first round at
 5,000 cells (2026-09-24), all sequential with nine threads idle. The slot store
 removed it.
+
+### Where SPR's time goes, 2026-11-30
+
+`f32`, 10,000 by 2,751 through the Rust Sanity route, timed per parallel region.
+The first sweep proposes 19,997 subtrees and accepts 3,345, over about 3,850
+regions; 2,450 of them hold fewer than eight proposals, mostly the rechecks
+after an acceptance. Thread utilisation by region:
+
+| region | proposals | utilisation |
+|---|---|---|
+| fresh, 8 to 15 | 7,952 | 63% |
+| fresh, 64 to 255 | 3,821 | 91% |
+| recheck, 1 | 737 | 10% |
+| recheck, 2 to 7 | 5,701 | 20 to 36% |
+
+About half of SPR's thread time is idle. The main thread is busy 4 per cent of
+the time, so the serial accept path is not what blocks. Later sweeps are mostly
+large fresh regions near full use. Of the busy time, `edge_newton_simd` takes 30
+per cent, libm `log` 18 (mostly `edge_loglik` in the beam), `split_derivative`
+15 and `up_step` 7. Two exact ways to fill the idle threads failed (see the
+table). A cheaper exact proposal, or an approximation that pays for itself, is
+what's left.
+
+The `f32` path is the one to time: bixverse and the wheel run it. In `f64`,
+step 8 was 20 s at 25,000 against 6 s in `f32`, because only the `f32` prune
+has a SIMD tier.
 
 ### Revisit radius
 

@@ -6,36 +6,40 @@ this file started 2026-09-12, so rows dated then were measured on or before it.
 
 ## Now
 
-`BonsaiParams::default()` in 0.3.0 on Sanity-preprocessed Baron, 2026-10-13:
+`BonsaiParams::default()` in 0.3.4, `f32` storage, on SI section E counts
+simulated from Baron's gene means and depths, through the Rust Sanity route
+(`sanity_select` with the ingest keep test), 2026-11-30:
 
-| step | 512 | 5,000 | 10,000 | 25,000 | share at 25,000 |
-|---|---|---|---|---|---|
-| 1-2 linkage | 0.03 s | 0.9 s | 3.1 s | 12.0 s | 7% |
-| 3 polytomy | 0.01 s | 0.06 s | 0.1 s | 0.2 s | 0% |
-| 4 branch | 0.3 s | 3.8 s | 9.7 s | 12.9 s | 7% |
-| 5 SPR | 1.6 s | 20.5 s | 54.1 s | 124.7 s | 69% |
-| 6 NNI | 0.2 s | 2.2 s | 4.9 s | 14.2 s | 8% |
-| 7 branch | 0.3 s | 2.7 s | 7.6 s | 9.7 s | 5% |
-| 8 collapse | 0.02 s | 1.7 s | 3.8 s | 8.0 s | 4% |
-| total | 2.4 s | 31.8 s | 83.2 s | 181.8 s | |
+| step | 5,000 by 2,683 | 10,000 by 2,751 | 25,000 by 2,846 | share at 25,000 |
+|---|---|---|---|---|
+| 1-2 linkage | 0.9 s | 2.7 s | 9.8 s | 6% |
+| 3 polytomy | 0.05 s | 0.09 s | 0.3 s | 0% |
+| 4 branch | 2.8 s | 6.4 s | 8.5 s | 5% |
+| 5 SPR | 19.2 s | 41.6 s | 110.6 s | 69% |
+| 6 NNI | 2.1 s | 6.7 s | 19.9 s | 12% |
+| 7 branch | 2.0 s | 4.7 s | 7.7 s | 5% |
+| 8 collapse | 0.5 s | 2.1 s | 3.4 s | 2% |
+| total | 27.7 s | 64.5 s | 160.9 s | |
 
-0.1.1 took 203 s at 10,000 and 1,029 s at 25,000 on the same data and the same
-day as 0.2.0. 0.2.0 took 72.4 s and 208.3 s, 2026-09-27; its linkage took 5.9 s
-and 26.1 s, half that now, with the neighbour graph from `ann-search-rs` 0.11. From 10,000 to 25,000 cells: total `n^0.85`, SPR
-`n^0.91`, NNI `n^1.15`, linkage `n^1.49`, step 8 `n^0.83`. Two points over two gene panels, so a slope,
-not a law. On the synthetic 65,536 by 1,000 set the full search takes 215 s,
-SPR 148 s of it (226 s on 0.2.0).
+From 10,000 to 25,000 cells: total `n^1.00`, SPR `n^1.07`, NNI `n^1.19`,
+linkage `n^1.41`, step 8 `n^0.55`. Two points over two gene panels, so a slope,
+not a law.
 
-- SPR is over two thirds of the run at 25,000, but close to linear: it runs on a live
+Older numbers aren't directly comparable: 0.3.0 was timed in `f64` on the
+earlier Sanity-preprocessed Baron sets (2026-10-13), 83.2 s at 10,000 and
+181.8 s at 25,000. 0.1.1 took 203 s and 1,029 s on those sets, 0.2.0 72.4 s
+and 208.3 s. On the
+synthetic 65,536 by 1,000 set the full search took 215 s in 0.3.0, SPR 148 s
+of it (226 s on 0.2.0).
+
+- SPR is over two thirds of the run, but close to linear: it runs on a live
   tree with stable ids and builds nothing to score a move
-  ([design](DESIGN.md#search-topology)).
-- The steepest steps are now the linkage and NNI. NNI's per-move bookkeeping is
-  gone and its full edge scans are the untimed suspect.
-- The branch solves (4, 7 and 8) are a sixth of the run at 25,000 and a quarter
+  ([design](DESIGN.md#search-topology)). About half its thread time is idle in
+  small parallel regions; see [where SPR's time goes](#where-sprs-time-goes-2026-11-30).
+- The steepest steps are the linkage and NNI. NNI's three full edge scans are
+  about 14 s of its 20 s at 25,000, compute-bound at full thread use.
+- The branch solves (4, 7 and 8) are an eighth of the run at 25,000 and a fifth
   at 10,000 since the prune and up sweep went level-parallel.
-- SPR's thread utilisation has not been re-measured since the live tree; before
-  it, a sampled profile at 25,000 showed about half the thread time idle at the
-  chunk barrier.
 
 Counts to tree end to end is in [comparison](COMPARISON.md).
 

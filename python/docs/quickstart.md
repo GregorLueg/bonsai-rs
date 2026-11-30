@@ -59,6 +59,32 @@ for s in res.steps:
 
 Zero gain is fine. Negative gain is a bug; please report it.
 
+## From AnnData
+
+Counts already in an `AnnData`? Install the `anndata` extra and hand it over:
+
+```python
+res = bs.anndata.bonsai(adata, layer="counts", cell_totals=sim.cell_totals)
+
+len(res.genes_used), len(res.genes_dropped)  # (462, 38)
+bs.robinson_foulds(res.result.tree, sim.tree)  # 0
+res.nodes.head(3)
+```
+
+```text
+   node  parent    branch  is_leaf cell_id  n_cells
+0     0     256  0.132049     True   cell0        1
+1     1     256  0.127874     True   cell1        1
+2     2     257  0.150338     True   cell2        1
+```
+
+Same tree as `bonsai_from_counts` on the same counts. The layer is read
+straight out of its CSR buffers, float or integer, with no copy on the Python
+side, and Sanity only keeps the genes the search will use. `adata` is never
+written to. `res.result` is the usual `BonsaiResult`; `genes_used` and
+`genes_dropped` are `var_names`, and `res.to_newick()` labels the leaves with
+`obs_names`.
+
 ## One step at a time
 
 Same thing, keeping the Sanity output:

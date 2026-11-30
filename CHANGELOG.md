@@ -2,6 +2,12 @@
 
 ## 0.3.4
 
+**Removed**
+
+- `search::spr::spr_round`, `search::polytomy::centre_star` and
+  `search::star::star_tree`, which had no callers. Use `spr`, and
+  `star_tree_with(star, params, &mut AllPairs, verbosity)`.
+
 **Performance**
 
 - Step 8: the polytomy scan resolves its stars in parallel batches. Same trees

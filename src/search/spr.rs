@@ -2325,6 +2325,26 @@ fn candidate_order(tree: &Tree, params: &SprParams, rng: &mut SplitMix64) -> Vec
 
 /// One sweep, optionally restricted to the subtrees a previous sweep touched.
 ///
+/// Each candidate is looked up by its `leaf_words` entry in the tree as it
+/// stands; one whose word no longer names a node was swallowed by an earlier
+/// move and is skipped. The tree is a `LiveTree` for the length of the sweep.
+///
+/// A candidate is scored as the current `fixed` total less the terms the move
+/// changes plus the ones it forms, the per-node terms a fresh
+/// [`NodeState::prune`] sums, so the sweep is monotone. The result's loglikelihood
+/// is a fresh prune of the tree the sweep finished on.
+///
+/// ### Chunks
+///
+/// Scoring is parallel and decisions are sequential. Candidates are scored a
+/// chunk at a time against one tree and decided in order; at an acceptance the
+/// rest of the chunk is scored again against the new tree. Without
+/// [`SprApprox::recheck`] they are proposed afresh; with it they keep the
+/// attachment found on the older tree. Every candidate is decided against the
+/// tree it was scored on, so the result is independent of the thread count. The
+/// chunk halves on an acceptance and doubles on a clean chunk, between
+/// `PROPOSAL_CHUNK_MIN` and `PROPOSAL_CHUNK_MAX`.
+///
 /// ### Params
 ///
 /// * `tree` - Tree to improve; not modified
@@ -2641,47 +2661,6 @@ fn check_applied<T: BonsaiFloat>(
     Ok(())
 }
 
-/// One sweep over the candidate subtrees, performing every improving move.
-///
-/// Each candidate is looked up by its `leaf_words` entry in the tree as it
-/// stands; one whose word no longer names a node was swallowed by an earlier
-/// move and is skipped. The tree is a `LiveTree` for the length of the sweep.
-///
-/// A candidate is scored as the current `fixed` total less the terms the move
-/// changes plus the ones it forms, the per-node terms a fresh
-/// [`NodeState::prune`] sums, so the sweep is monotone. The result's loglikelihood
-/// is a fresh prune of the tree the sweep finished on.
-///
-/// ### Chunks
-///
-/// Scoring is parallel and decisions are sequential. Candidates are scored a
-/// chunk at a time against one tree and decided in order; at an acceptance the
-/// rest of the chunk is scored again against the new tree. Without
-/// [`SprApprox::recheck`] they are proposed afresh; with it they keep the
-/// attachment found on the older tree. Every candidate is decided against the
-/// tree it was scored on, so the result is independent of the thread count. The
-/// chunk halves on an acceptance and doubles on a clean chunk, between
-/// `PROPOSAL_CHUNK_MIN` and `PROPOSAL_CHUNK_MAX`.
-///
-/// ### Params
-///
-/// * `tree` - Tree to improve; not modified
-/// * `leaves` - The leaf data
-/// * `params` - Knobs, or `None` for the defaults
-///
-/// ### Returns
-///
-/// The improved tree, whose loglikelihood is never below the input's, or the
-/// error the placement, the primitive or the arena failed with.
-pub fn spr_round<T: BonsaiFloat>(
-    tree: &Tree,
-    leaves: Leaves<'_, T>,
-    params: Option<SprParams>,
-) -> Result<SprResult, BonsaiErrors> {
-    let start = settled_down(tree, leaves)?;
-    Ok(sweep(tree, leaves, params.unwrap_or_default(), None, start)?.0)
-}
-
 /// Search step 5: sweep until a sweep finds nothing.
 ///
 /// ### Params
@@ -2759,11 +2738,27 @@ mod tests {
     use crate::model::global::UpState;
     use crate::model::global::optimise_branch_lengths;
     use crate::model::place::attachment_score;
+    use crate::search::fixtures::centre_star;
     use crate::search::fixtures::{dataset, optimised};
-    use crate::search::polytomy::{CentreStar, centre_star};
+    use crate::search::polytomy::CentreStar;
     use crate::search::settle;
     use crate::tree::simulate::{robinson_foulds, splits};
     use approx::assert_relative_eq;
+
+    /// One sweep at the default knobs, as step 5 runs its first.
+    ///
+    /// ### Params
+    ///
+    /// * `tree` - Tree to improve
+    /// * `leaves` - The leaf data
+    ///
+    /// ### Returns
+    ///
+    /// The sweep's result.
+    fn one_sweep(tree: &Tree, leaves: Leaves<'_, f64>) -> Result<SprResult, BonsaiErrors> {
+        let start = settled_down(tree, leaves)?;
+        Ok(sweep(tree, leaves, SprParams::default(), None, start)?.0)
+    }
 
     /// The whole tree collapsed onto every node, over the whole arena.
     ///
@@ -2990,7 +2985,7 @@ mod tests {
             let mut before = tree_loglik(&tree, leaves).expect("loglik");
 
             for round in 0..6 {
-                let out = spr_round(&tree, leaves, None).expect("round");
+                let out = one_sweep(&tree, leaves).expect("round");
                 let after = tree_loglik(&out.tree, leaves).expect("loglik");
                 assert!(
                     after >= before,
@@ -3824,7 +3819,7 @@ mod tests {
             n_features: p,
         };
         let start = optimised(&Tree::ladder(n, 1.0).expect("ladder"), leaves);
-        let reference = spr_round(&start, leaves, None).expect("round");
+        let reference = one_sweep(&start, leaves).expect("round");
         // Some sixty candidates and a chunk of thirty-two: not all moves fall on boundaries.
         assert!(
             reference.gains.len() >= 8,
@@ -3837,7 +3832,7 @@ mod tests {
                 .num_threads(threads)
                 .build()
                 .expect("thread pool");
-            let got = pool.install(|| spr_round(&start, leaves, None).expect("round"));
+            let got = pool.install(|| one_sweep(&start, leaves).expect("round"));
             assert_eq!(
                 splits(&got.tree),
                 splits(&reference.tree),
@@ -3865,7 +3860,7 @@ mod tests {
                 n_features: p,
             };
             let start = optimised(&data.tree, leaves);
-            let out = spr_round(&start, leaves, None).expect("round");
+            let out = one_sweep(&start, leaves).expect("round");
             assert_eq!(out.gains.len(), 0, "seed {seed} moved a tree it should not");
             assert_eq!(splits(&out.tree), splits(&start));
         }

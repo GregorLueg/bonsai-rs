@@ -1,10 +1,13 @@
 //! Test fixtures shared by the search modules.
 
-use crate::model::global::optimise_branch_lengths;
+use crate::errors::BonsaiErrors;
+use crate::model::global::{UpState, optimise_branch_lengths};
 use crate::model::likelihood::NodeState;
 use crate::search::Leaves;
+use crate::search::polytomy::{CentreStar, build_centre_star};
 use crate::tree::Tree;
 use crate::tree::simulate::{SimulatedData, SimulationParams, simulate_binary};
+use crate::utils::traits::BonsaiFloat;
 
 /// A small simulated dataset on a balanced tree.
 ///
@@ -80,4 +83,42 @@ pub(crate) fn leaf_sets(tree: &Tree) -> Vec<Vec<u32>> {
         sets[node as usize] = here;
     }
     sets
+}
+
+/// Build the star around a node from fully settled rows: its children, plus
+/// its upstream side. The eager reference for the lazy builders.
+///
+/// The upstream member is [`UpState`]'s row for the centre, with the centre's
+/// own branch, so nothing is transformed on the way in.
+///
+/// ### Params
+///
+/// * `tree` - The tree
+/// * `down` - Down rows, settled by [`NodeState::prune`] against this tree
+/// * `up` - Up rows, settled by [`UpState::sweep`] against the same
+/// * `centre` - Internal node to build the star around
+///
+/// ### Returns
+///
+/// The star, or `NodeOutOfRange` for an index outside the arena, or
+/// `MalformedTree` if the centre is a leaf.
+pub(crate) fn centre_star<T: BonsaiFloat>(
+    tree: &Tree,
+    down: &NodeState<T>,
+    up: &UpState<T>,
+    centre: u32,
+) -> Result<CentreStar<T>, BonsaiErrors> {
+    build_centre_star(
+        tree,
+        down.n_features(),
+        centre,
+        |child, m, w| {
+            m.extend_from_slice(down.means(child));
+            w.extend_from_slice(down.precisions(child));
+        },
+        |m, w| {
+            m.extend_from_slice(up.means(centre));
+            w.extend_from_slice(up.precisions(centre));
+        },
+    )
 }

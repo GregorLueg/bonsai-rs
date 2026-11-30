@@ -1,10 +1,10 @@
 //! Polytomy resolution (SPEC.md section 9.2) and the splice primitive the rest
 //! of the search is built on.
 //!
-//! Steps 3, 5 and 6 build a star around a node `X` ([`centre_star`]), resolve
+//! Steps 3, 5 and 6 build a star around a node `X` (`build_centre_star`), resolve
 //! it with [`crate::search::star::resolve_star`] and splice the result back
 //! ([`splice_star`]). The star is `X`'s children plus its upstream side as one
-//! more member, read off [`UpState`], so "stop at three members" means
+//! more member, read off [`crate::model::global::UpState`], so "stop at three members" means
 //! "resolved" for internal nodes and the root alike.
 //!
 //! The upstream member is not a node: it stands for everything outside `X`'s
@@ -15,8 +15,6 @@
 //! back in.
 
 use crate::errors::BonsaiErrors;
-use crate::model::global::UpState;
-use crate::model::likelihood::NodeState;
 use crate::search::Leaves;
 use crate::search::spr::{LazyRows, RowStore, lazy_centre_star};
 use crate::search::star::{Star, StarParams, StarResult, resolve_star};
@@ -438,43 +436,6 @@ pub(crate) fn splice_result<T: BonsaiFloat>(
     rebuild(&parent, &branch, tree.root(), tree.n_leaves())
 }
 
-/// Build the star around a node: its children, plus its upstream side.
-///
-/// The upstream member is [`UpState`]'s row for the centre, with the centre's
-/// own branch, so nothing is transformed on the way in.
-///
-/// ### Params
-///
-/// * `tree` - The tree
-/// * `down` - Down rows, settled by [`NodeState::prune`] against this tree
-/// * `up` - Up rows, settled by [`UpState::sweep`] against the same
-/// * `centre` - Internal node to build the star around
-///
-/// ### Returns
-///
-/// The star, or `NodeOutOfRange` for an index outside the arena, or
-/// `MalformedTree` if the centre is a leaf.
-pub fn centre_star<T: BonsaiFloat>(
-    tree: &Tree,
-    down: &NodeState<T>,
-    up: &UpState<T>,
-    centre: u32,
-) -> Result<CentreStar<T>, BonsaiErrors> {
-    build_centre_star(
-        tree,
-        down.n_features(),
-        centre,
-        |child, m, w| {
-            m.extend_from_slice(down.means(child));
-            w.extend_from_slice(down.precisions(child));
-        },
-        |m, w| {
-            m.extend_from_slice(up.means(centre));
-            w.extend_from_slice(up.precisions(centre));
-        },
-    )
-}
-
 /// The star around a node, wherever its rows live.
 ///
 /// Children first in the tree's order, then the upstream member with the
@@ -545,7 +506,7 @@ pub(crate) fn build_centre_star<T: BonsaiFloat>(
 /// ### Params
 ///
 /// * `tree` - The tree the star was built from
-/// * `star` - The star, from [`centre_star`] or from an interchange's collapse
+/// * `star` - The star, from `build_centre_star` or from an interchange's collapse
 /// * `params` - Star primitive knobs, or `None` for the defaults
 ///
 /// ### Returns
@@ -730,7 +691,7 @@ pub fn resolve_polytomies<T: BonsaiFloat>(
         'scan: for nodes in polytomies.chunks(batch.max(1)) {
             // Each star is resolved on its own, so the first in post-order that
             // merges, or fails, is the one the sequential scan would stop at.
-            let resolved: Vec<Result<Option<(CentreStar<T>, StarResult<T>)>, BonsaiErrors>> = nodes
+            let resolved: Vec<Result<Option<_>, BonsaiErrors>> = nodes
                 .par_iter()
                 .map(|&node| {
                     let star = lazy_centre_star(&tree, &rows, node)?;
@@ -775,9 +736,13 @@ pub fn resolve_polytomies<T: BonsaiFloat>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::global::UpState;
+    use crate::model::likelihood::NodeState;
+    use crate::search::fixtures::centre_star;
     use crate::tree::simulate::{
         SimulationParams, robinson_foulds, simulate_binary_random_branches, splits,
     };
+    use crate::utils::verbosity::Verbosity;
     use approx::assert_relative_eq;
 
     /// Settle a tree's down and up rows against leaf data.
@@ -1222,7 +1187,7 @@ mod tests {
         // edges are polytomies in everything
         // but the arena, and step 3 counted degrees only and so did nothing at
         // all on it. This is the pipeline's own step 2 followed by its step 3.
-        use crate::search::star::{Star, star_tree};
+        use crate::search::star::{AllPairs, Star, star_tree_with};
         let (p, n) = (64usize, 128usize);
         let (_, m, w) = dataset(n, p, 21);
         let leaves = Leaves {
@@ -1230,7 +1195,7 @@ mod tests {
             precisions: &w,
             n_features: p,
         };
-        let (merged, _) = star_tree(
+        let (merged, _) = star_tree_with(
             Star {
                 means: &m,
                 precisions: &w,
@@ -1238,6 +1203,8 @@ mod tests {
                 n_features: p,
             },
             None,
+            &mut AllPairs,
+            Verbosity::Quiet,
         )
         .expect("star tree");
 

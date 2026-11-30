@@ -14,8 +14,11 @@ Vendors `bonsai-rs` 0.4.0.
 
 - `bs.anndata.bonsai(adata)` and `bs.anndata.sanity(adata)`, with the
   `anndata` extra. Counts come straight from a layer, float or integer, and
-  Sanity keeps only the genes Bonsai uses. `adata` is left untouched; the
-  result carries cell and gene names and a pandas `nodes` table.
+  Sanity keeps only the genes Bonsai uses, the same genes as
+  `bonsai_from_counts` at the same `dtype`. `genes` takes names, a boolean
+  mask or a boolean Series such as `adata.var["highly_variable"]`. `adata` is
+  left untouched; the result carries cell and gene names and a pandas `nodes`
+  table.
 
 ## 0.3.3
 

@@ -699,14 +699,9 @@ pub fn from_sanity<T: BonsaiFloat>(
     })
 }
 
-/// Whether one Sanity gene survives [`from_sanity`] then [`prepare`].
+/// Whether one Sanity gene survives [`from_sanity`] then [`prepare`] in `f64`.
 ///
-/// Both ingest gene filters depend on that gene's posteriors alone (S5
-/// amplification cap, S6 signal-to-noise threshold), so `sanity_select` and
-/// `sanity_gpu_select` can decide per gene while Sanity runs. Takes `f64`
-/// because it sees the posteriors before they are narrowed: a gene at a
-/// threshold can still be dropped later by [`from_sanity`]; nothing rejected
-/// here reaches the tree. Two passes over the cells, no allocation.
+/// [`sanity_gene_passes_as`] at `f64` storage.
 ///
 /// ### Params
 ///
@@ -724,37 +719,60 @@ pub fn sanity_gene_passes(
     variance: f64,
     params: &IngestParams,
 ) -> bool {
-    let v = variance;
+    sanity_gene_passes_as::<f64>(log_fold_changes, error_bars, variance, params)
+}
+
+/// Whether one Sanity gene survives [`from_sanity`] then [`prepare`] at
+/// storage `T`.
+///
+/// Both ingest gene filters depend on that gene's posteriors alone (S5
+/// amplification cap, S6 signal-to-noise threshold), so `sanity_select` and
+/// `sanity_gpu_select` can decide per gene while Sanity runs. The posteriors
+/// arrive in `f64`, before Sanity narrows them; every value is rounded through
+/// `T` where the stored path rounds it and scored by the same
+/// `signal_to_noise`, so a gene on a threshold gets the same answer as the
+/// full run at `T`.
+///
+/// ### Params
+///
+/// * `log_fold_changes` - Sanity's `xstar` for this gene, one per cell
+/// * `error_bars` - Sanity's `eps` for this gene, one per cell
+/// * `variance` - Sanity's `v[g]` for this gene
+/// * `params` - The ingest knobs the later [`from_sanity`] and [`prepare`] use
+///
+/// ### Returns
+///
+/// `true` if the gene would be retained.
+pub fn sanity_gene_passes_as<T: BonsaiFloat>(
+    log_fold_changes: &[f64],
+    error_bars: &[f64],
+    variance: f64,
+    params: &IngestParams,
+) -> bool {
+    let round = |x: f64| wide(narrow::<T>(x));
+    let v = round(variance);
     if !(v > 0.0 && v.is_finite()) || log_fold_changes.is_empty() {
         return false;
     }
     let floor = v / params.max_sanity_amplification;
 
-    // pass one: the S5 conversion per cell, its conditioning check, and the
-    // weighted mean of `feature_mean`
-    let (mut num, mut den) = (0.0f64, 0.0f64);
+    // The S5 conversion and its conditioning check, as `from_sanity` stores it.
+    let n = log_fold_changes.len();
+    let mut mu = Vec::with_capacity(n);
+    let mut sig2 = Vec::with_capacity(n);
     for (&x, &eps) in log_fold_changes.iter().zip(error_bars) {
+        let eps = round(eps);
         let e2 = eps * eps;
         if v - e2 < floor {
             return false;
         }
         let amp = v / (v - e2);
-        let r = 1.0 / (v + e2 * amp);
-        num += x * amp * r;
-        den += r;
+        mu.push(round(round(x) * amp));
+        let sd = round((e2 * amp).sqrt());
+        sig2.push(sd * sd);
     }
-    let mbar = num / den;
 
-    // pass two: `signal_to_noise` on the converted values
-    let mut acc = 0.0f64;
-    for (&x, &eps) in log_fold_changes.iter().zip(error_bars) {
-        let e2 = eps * eps;
-        let amp = v / (v - e2);
-        let sig2 = e2 * amp;
-        let d = x * amp - mbar;
-        acc += v * d * d / ((v + sig2) * sig2);
-    }
-    let s = acc / log_fold_changes.len() as f64;
+    let s = signal_to_noise(&mu, &sig2, v);
     s.is_finite() && s >= params.min_signal_to_noise
 }
 
@@ -1459,6 +1477,57 @@ mod sanity_tests {
                     "the middle threshold should keep some genes and drop others"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_sanity_gene_passes_as_agrees_on_the_threshold_in_f32() {
+        // Thresholds set to genes' own `f32` scores put a gene exactly on the
+        // line, where the `f64` posteriors could answer the other way.
+        let (_, counts, totals) = simulated_counts();
+        let wide_out = sanity::<f64>(&counts, &totals, None).unwrap();
+        let out = sanity::<f32>(&counts, &totals, None).unwrap();
+        let n = out.n_cells;
+        let all = from_sanity_output(&out, None).unwrap();
+        let (_, scores) = score_features(
+            &all.means,
+            &all.sds,
+            n,
+            all.features.len(),
+            Some(&all.variances),
+        )
+        .unwrap();
+        let mut sorted = scores.clone();
+        sorted.sort_by(f64::total_cmp);
+
+        for q in [1, 2, 3] {
+            let params = IngestParams {
+                min_signal_to_noise: sorted[q * sorted.len() / 4],
+                ..IngestParams::default()
+            };
+            let lik = from_sanity_output(&out, Some(params)).unwrap();
+            let prepared = prepare(
+                &lik.means,
+                &lik.sds,
+                n,
+                lik.features.len(),
+                Some(&lik.variances),
+                Some(params),
+            )
+            .unwrap();
+            let expected: Vec<usize> = prepared.features.iter().map(|&f| lik.features[f]).collect();
+
+            let passing: Vec<usize> = (0..wide_out.n_genes)
+                .filter(|&g| {
+                    sanity_gene_passes_as::<f32>(
+                        &wide_out.log_fold_changes[g * n..(g + 1) * n],
+                        &wide_out.error_bars[g * n..(g + 1) * n],
+                        wide_out.variance[g],
+                        &params,
+                    )
+                })
+                .collect();
+            assert_eq!(passing, expected, "quartile {q}");
         }
     }
 

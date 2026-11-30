@@ -8,6 +8,13 @@
   `search::star::star_tree`, which had no callers. Use `spr`, and
   `star_tree_with(star, params, &mut AllPairs, verbosity)`.
 
+**New**
+
+- `ingest::sanity_gene_passes_as::<T>`: the `sanity_select` keep test at
+  storage `T`, so it keeps exactly the genes a full Sanity run at `T` would.
+  `sanity_gene_passes` is the `f64` case. With `f32` storage, the old `f64`
+  test could drop a gene sitting on a threshold that the full run keeps.
+
 **Performance**
 
 - Step 8: the polytomy scan resolves its stars in parallel batches. Same trees

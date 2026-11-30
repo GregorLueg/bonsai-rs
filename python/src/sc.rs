@@ -3,7 +3,7 @@
 //! The CSR is borrowed from scipy, never copied on the Python side. One
 //! transpose builds the gene-major [`CountMatrix`] Sanity reads, over the
 //! candidate genes only. Sanity then stores only the genes that would survive
-//! Bonsai's ingest ([`sanity_gene_passes`]), so the dense posteriors are
+//! Bonsai's ingest at the storage type ([`sanity_gene_passes_as`]), so the dense posteriors are
 //! `n_kept * n_cells`, not `n_genes * n_cells`. From there it is the tail of
 //! `bonsai_from_counts`.
 
@@ -358,8 +358,9 @@ fn select<T: Float>(
     ingest: IngestParams,
     gpu: bool,
 ) -> Result<SanityOutput<T>, BErr> {
-    let keep =
-        |g: GeneView<'_>| sanity_gene_passes(g.log_fold_changes, g.error_bars, g.variance, &ingest);
+    let keep = |g: GeneView<'_>| {
+        sanity_gene_passes_as::<T>(g.log_fold_changes, g.error_bars, g.variance, &ingest)
+    };
     let out = run_sanity_select::<T, _>(counts, totals, sp, gpu, keep)?;
     if out.n_genes == 0 {
         return Err(BonsaiErrors::NoFeaturesRetained {

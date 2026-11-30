@@ -99,7 +99,8 @@ def test_non_canonical_csr_matches(adata, reference):
 def test_int64_indices_match(adata, reference):
     csr = adata.layers["counts"]
     ad = adata.copy()
-    ad.layers["counts"] = sparse.csr_matrix(
+    # `csr_matrix` downcasts int64 indices that fit in int32; `csr_array` keeps them.
+    ad.layers["counts"] = sparse.csr_array(
         (
             csr.data.astype(np.float64),
             csr.indices.astype(np.int64),
@@ -107,6 +108,7 @@ def test_int64_indices_match(adata, reference):
         ),
         shape=csr.shape,
     )
+    assert ad.layers["counts"].indices.dtype == np.int64
     _same_tree(bs.anndata.bonsai(ad).result, reference)
 
 
@@ -139,7 +141,10 @@ def test_gene_subset_matches(adata, counts):
         counts.counts[:, keep], cell_totals=counts.counts.sum(axis=1).astype(float)
     )
     names = [f"g{i}" for i in keep[::-1]]
-    for genes in (names, np.isin(np.arange(adata.n_vars), keep)):
+    mask = np.isin(np.arange(adata.n_vars), keep)
+    # Matched by index, not order; nullable boolean, as scanpy may store it.
+    series = pd.Series(mask, index=adata.var_names, dtype="boolean")[::-1]
+    for genes in (names, mask, series):
         res = bs.anndata.bonsai(adata, genes=genes)
         assert res.result.loglik == want.loglik
         np.testing.assert_array_equal(res.result.features, keep[want.features])
@@ -151,6 +156,12 @@ def test_bad_genes_are_rejected(adata):
         bs.anndata.bonsai(adata, genes=["g0", "nope"])
     with pytest.raises(ValueError, match="twice"):
         bs.anndata.bonsai(adata, genes=["g0", "g0"])
+    mask = pd.Series(True, index=adata.var_names, dtype="boolean")
+    mask.iloc[3] = pd.NA
+    with pytest.raises(ValueError, match="missing values"):
+        bs.anndata.bonsai(adata, genes=mask)
+    with pytest.raises(ValueError, match="missing values"):
+        bs.anndata.bonsai(adata, genes=pd.Series(True, index=adata.var_names[1:]))
 
 
 def test_nodes_table_and_newick(adata):

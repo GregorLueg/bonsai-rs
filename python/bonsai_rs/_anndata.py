@@ -135,16 +135,24 @@ def _counts(adata: AnnData, layer: str | None) -> tuple[sparse.csr_matrix, pd.In
 
 @beartype
 def _gene_indices(
-    genes: Sequence[str] | np.ndarray | pd.Index | None, var_names: pd.Index
+    genes: Sequence[str] | np.ndarray | pd.Index | pd.Series | None, var_names: pd.Index
 ) -> np.ndarray:
-    """Ascending 0-based `uint32` genes from names or a boolean mask, all when
-    `None`.
+    """Ascending 0-based `uint32` genes from names, a boolean mask or a boolean
+    Series over `var_names`, all when `None`.
 
     Raises:
         ValueError: On an unknown or repeated name, or a mask of the wrong length.
     """
     if genes is None:
         return np.arange(len(var_names), dtype=np.uint32)
+    if isinstance(genes, pd.Series) and pd.api.types.is_bool_dtype(genes.dtype):
+        # Matched to var_names by index, as `adata.var["highly_variable"]` is.
+        aligned = genes.reindex(var_names)
+        if aligned.isna().any():
+            raise ValueError(
+                "The gene mask has missing values or misses some var_names."
+            )
+        return np.flatnonzero(aligned.to_numpy(dtype=bool)).astype(np.uint32)
     if isinstance(genes, np.ndarray) and genes.dtype == bool:
         if genes.shape != (len(var_names),):
             raise ValueError(f"The gene mask needs {len(var_names)} entries.")
@@ -214,7 +222,7 @@ def bonsai(
     adata: AnnData,
     *,
     layer: str | None = "counts",
-    genes: Sequence[str] | np.ndarray | pd.Index | None = None,
+    genes: Sequence[str] | np.ndarray | pd.Index | pd.Series | None = None,
     cell_totals: np.ndarray | pd.Series | None = None,
     variance_rule: VarianceRule = "marginalise",
     fixed_variance: float | None = None,
@@ -240,8 +248,10 @@ def bonsai(
         adata: Annotated data matrix with raw UMI counts.
         layer: Where the counts are. ``None`` reads ``X``, ``"raw"`` reads
             ``adata.raw.X`` unless a layer of that name exists.
-        genes: Candidate genes, names or a boolean mask over var. ``None``
-            considers every gene; only those passing the filters are used.
+        genes: Candidate genes: names, a boolean mask over var, or a boolean
+            Series matched to ``var_names`` by its index, such as
+            ``adata.var["highly_variable"]``. ``None`` considers every gene;
+            only those passing the filters are used.
         cell_totals: Total UMIs per cell. A Series is matched to
             ``obs_names`` by its index. ``None`` sums each cell over every
             gene of the layer, also when ``genes`` is a subset. Pass this if
@@ -307,7 +317,7 @@ def sanity(
     adata: AnnData,
     *,
     layer: str | None = "counts",
-    genes: Sequence[str] | np.ndarray | pd.Index | None = None,
+    genes: Sequence[str] | np.ndarray | pd.Index | pd.Series | None = None,
     cell_totals: np.ndarray | pd.Series | None = None,
     variance_rule: VarianceRule = "marginalise",
     fixed_variance: float | None = None,

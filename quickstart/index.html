@@ -446,6 +446,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#from-anndata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From AnnData
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#one-step-at-a-time" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -609,6 +620,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../api/anndata/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AnnData
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../api/tree/" class="md-nav__link">
         
   
@@ -731,6 +770,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#from-anndata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From AnnData
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#one-step-at-a-time" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -842,21 +892,40 @@ conversion refused and genes the search used. The
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>8 collapse     -27494.3      0.0
 </code></pre></div>
 <p>Zero gain is fine. Negative gain is a bug; please report it.</p>
+<h2 id="from-anndata">From AnnData<a class="headerlink" href="#from-anndata" title="Permanent link">&para;</a></h2>
+<p>Counts already in an <code>AnnData</code>? Install the <code>anndata</code> extra and hand it over:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">res</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">anndata</span><span class="o">.</span><span class="n">bonsai</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">layer</span><span class="o">=</span><span class="s2">"counts"</span><span class="p">,</span> <span class="n">cell_totals</span><span class="o">=</span><span class="n">sim</span><span class="o">.</span><span class="n">cell_totals</span><span class="p">)</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nb">len</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">genes_used</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">genes_dropped</span><span class="p">)</span>  <span class="c1"># (462, 38)</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">bs</span><span class="o">.</span><span class="n">robinson_foulds</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">result</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="n">sim</span><span class="o">.</span><span class="n">tree</span><span class="p">)</span>  <span class="c1"># 0</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">res</span><span class="o">.</span><span class="n">nodes</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>   node  parent    branch  is_leaf cell_id  n_cells
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>0     0     256  0.132049     True   cell0        1
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>1     1     256  0.127874     True   cell1        1
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>2     2     257  0.150338     True   cell2        1
+</code></pre></div>
+<p>Same tree as <code>bonsai_from_counts</code> on the same counts. The layer is read
+straight out of its CSR buffers, float or integer, with no copy on the Python
+side, and Sanity only keeps the genes the search will use. <code>adata</code> is never
+written to. <code>res.result</code> is the usual <code>BonsaiResult</code>; <code>genes_used</code> and
+<code>genes_dropped</code> are <code>var_names</code>, and <code>res.to_newick()</code> labels the leaves with
+<code>obs_names</code>.</p>
 <h2 id="one-step-at-a-time">One step at a time<a class="headerlink" href="#one-step-at-a-time" title="Permanent link">&para;</a></h2>
 <p>Same thing, keeping the Sanity output:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">post</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">sanity</span><span class="p">(</span><span class="n">sim</span><span class="o">.</span><span class="n">counts</span><span class="p">,</span> <span class="n">cell_totals</span><span class="o">=</span><span class="n">sim</span><span class="o">.</span><span class="n">cell_totals</span><span class="p">)</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">lik</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">from_sanity</span><span class="p">(</span><span class="n">post</span><span class="o">.</span><span class="n">log_fold_changes</span><span class="p">,</span> <span class="n">post</span><span class="o">.</span><span class="n">error_bars</span><span class="p">,</span> <span class="n">post</span><span class="o">.</span><span class="n">variance</span><span class="p">)</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">res</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">bonsai</span><span class="p">(</span><span class="n">lik</span><span class="o">.</span><span class="n">means</span><span class="p">,</span> <span class="n">lik</span><span class="o">.</span><span class="n">sds</span><span class="p">,</span> <span class="n">variances</span><span class="o">=</span><span class="n">lik</span><span class="o">.</span><span class="n">variances</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">post</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">sanity</span><span class="p">(</span><span class="n">sim</span><span class="o">.</span><span class="n">counts</span><span class="p">,</span> <span class="n">cell_totals</span><span class="o">=</span><span class="n">sim</span><span class="o">.</span><span class="n">cell_totals</span><span class="p">)</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">lik</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">from_sanity</span><span class="p">(</span><span class="n">post</span><span class="o">.</span><span class="n">log_fold_changes</span><span class="p">,</span> <span class="n">post</span><span class="o">.</span><span class="n">error_bars</span><span class="p">,</span> <span class="n">post</span><span class="o">.</span><span class="n">variance</span><span class="p">)</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">res</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">bonsai</span><span class="p">(</span><span class="n">lik</span><span class="o">.</span><span class="n">means</span><span class="p">,</span> <span class="n">lik</span><span class="o">.</span><span class="n">sds</span><span class="p">,</span> <span class="n">variances</span><span class="o">=</span><span class="n">lik</span><span class="o">.</span><span class="n">variances</span><span class="p">)</span>
 </code></pre></div>
 <p>Identical tree and loglikelihood. <code>post.log_transcription_quotients</code> is a
 normalised expression matrix for anything else; don't feed it to <code>from_sanity</code>
 (see the <a href="../guide/#the-sanity-handover">guide</a>).</p>
 <h2 id="from-your-own-means-and-error-bars">From your own means and error bars<a class="headerlink" href="#from-your-own-means-and-error-bars" title="Permanent link">&para;</a></h2>
 <p>Any per-cell per-feature measurement with a standard deviation works.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">d</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">datasets</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">200</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"unbalanced"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">res</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">bonsai</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">means</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">sds</span><span class="p">)</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">bs</span><span class="o">.</span><span class="n">robinson_foulds</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">tree</span><span class="p">)</span>  <span class="c1"># 2, of a possible 1018</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">d</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">datasets</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">200</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"unbalanced"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">res</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">bonsai</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">means</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">sds</span><span class="p">)</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">bs</span><span class="o">.</span><span class="n">robinson_foulds</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">tree</span><span class="p">)</span>  <span class="c1"># 2, of a possible 1018</span>
 </code></pre></div>
 <p><code>variances</code> is optional; without it it's estimated from the data (SI eq. S9).
 Storage follows the input: <code>float32</code> in stays <code>float32</code>, reductions are always
@@ -864,34 +933,34 @@ Storage follows the input: <code>float32</code> in stays <code>float32</code>, r
 <h2 id="drawing-it">Drawing it<a class="headerlink" href="#drawing-it" title="Permanent link">&para;</a></h2>
 <p><code>layout</code> gives node coordinates; edges run node to parent. Bring your own
 matplotlib.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">xy</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">layout</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">)</span>  <span class="c1"># equal daylight, the default</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">clusters</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">cluster</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="n">child</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">parent</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="n">parent</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">parent</span><span class="p">[</span><span class="n">child</span><span class="p">]</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="n">n</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">n_leaves</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">))</span>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>    <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">xy</span><span class="p">[</span><span class="n">child</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">xy</span><span class="p">[</span><span class="n">parent</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]),</span>
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>    <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">xy</span><span class="p">[</span><span class="n">child</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">xy</span><span class="p">[</span><span class="n">parent</span><span class="p">,</span> <span class="mi">1</span><span class="p">]]),</span>
-<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>    <span class="n">color</span><span class="o">=</span><span class="s2">"grey"</span><span class="p">,</span>
-<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>    <span class="n">lw</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="p">)</span>
-<a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="n">ax</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="n">xy</span><span class="p">[:</span><span class="n">n</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">xy</span><span class="p">[:</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="n">clusters</span><span class="o">.</span><span class="n">leaf_cluster</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s2">"tab10"</span><span class="p">)</span>
-<a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a><span class="n">ax</span><span class="o">.</span><span class="n">set_aspect</span><span class="p">(</span><span class="s2">"equal"</span><span class="p">)</span>
-<a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a><span class="n">ax</span><span class="o">.</span><span class="n">axis</span><span class="p">(</span><span class="s2">"off"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">xy</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">layout</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">)</span>  <span class="c1"># equal daylight, the default</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="n">clusters</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">cluster</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="n">child</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">parent</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="n">parent</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">parent</span><span class="p">[</span><span class="n">child</span><span class="p">]</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="n">n</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">n_leaves</span>
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">))</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>    <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">xy</span><span class="p">[</span><span class="n">child</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">xy</span><span class="p">[</span><span class="n">parent</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]),</span>
+<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>    <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">xy</span><span class="p">[</span><span class="n">child</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">xy</span><span class="p">[</span><span class="n">parent</span><span class="p">,</span> <span class="mi">1</span><span class="p">]]),</span>
+<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>    <span class="n">color</span><span class="o">=</span><span class="s2">"grey"</span><span class="p">,</span>
+<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>    <span class="n">lw</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="p">)</span>
+<a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="n">ax</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="n">xy</span><span class="p">[:</span><span class="n">n</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">xy</span><span class="p">[:</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="n">clusters</span><span class="o">.</span><span class="n">leaf_cluster</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s2">"tab10"</span><span class="p">)</span>
+<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="n">ax</span><span class="o">.</span><span class="n">set_aspect</span><span class="p">(</span><span class="s2">"equal"</span><span class="p">)</span>
+<a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="n">ax</span><span class="o">.</span><span class="n">axis</span><span class="p">(</span><span class="s2">"off"</span><span class="p">)</span>
 </code></pre></div>
 <p><img alt="Equal-daylight layout of a 512-cell unbalanced tree, leaves coloured by six clusters" src="../img/layout.png" /></p>
 <p><code>kind="angle"</code> is the cruder, faster radial layout, <code>kind="dendrogram"</code> the
 classic. <code>hyperbolic=True</code> projects onto the Poincare disk to give crowded outer
 branches room.</p>
 <h2 id="getting-the-tree-out">Getting the tree out<a class="headerlink" href="#getting-the-tree-out" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">newick</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">to_newick</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="n">cell_names</span><span class="p">)</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">tree</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">read_newick</span><span class="p">(</span><span class="n">newick</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">newick</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">to_newick</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="n">cell_names</span><span class="p">)</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">tree</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">bs</span><span class="o">.</span><span class="n">read_newick</span><span class="p">(</span><span class="n">newick</span><span class="p">)</span>
 </code></pre></div>
 <p><code>read_newick</code> numbers leaves by appearance; map back with the returned labels.
 <code>tree_distances(res.tree)</code> gives the full leaf-by-leaf path distances; pass

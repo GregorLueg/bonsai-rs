@@ -658,17 +658,17 @@ pub(crate) fn collapse_zero_edges(tree: &Tree) -> Result<Option<(Tree, Vec<u32>)
 
 /// Resolve every polytomy in a tree (SPEC.md section 9.2).
 ///
-/// Each sweep collapses zero-length edges ([`collapse_zero_edges`]), then
+/// Each sweep collapses zero-length edges (`collapse_zero_edges`), then
 /// resolves the first node (ascending index, a post-order) whose star exceeds
-/// [`RESOLVED_STAR_MEMBERS`], and restarts because [`Tree::from_parents`]
+/// `RESOLVED_STAR_MEMBERS`, and restarts because [`Tree::from_parents`]
 /// renumbers internal nodes. It runs to a fixed point: termination rests on
 /// every accepted resolution raising the loglikelihood by more than `min_gain`,
 /// the collapse leaving it alone, and finitely many topologies. Collapsing every
 /// sweep gave 3 to 4 times as many resolutions and closer recovery than
 /// collapsing once on entry.
 ///
-/// Down rows are settled once and kept in a [`RowStore`]; stars read up rows
-/// through [`LazyRows`], so a sweep costs its stars and `O(depth p)` chains
+/// Down rows are settled once and kept in a `RowStore`; stars read up rows
+/// through `LazyRows`, so a sweep costs its stars and `O(depth p)` chains
 /// rather than a full settle (69 s to 3.5 s on 25k cells, 2026-09-26, same
 /// loglikelihood). One resolution per sweep, since each changes every up row.
 ///

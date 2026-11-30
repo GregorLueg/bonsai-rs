@@ -17,7 +17,7 @@
 //! **Monotonicity.** The greedy phase never lowers the tree loglikelihood: a
 //! move is accepted only when its exact gain clears [`StarParams::min_gain`].
 //! The gain is never formed as a difference of whole-tree loglikelihoods; shared
-//! terms cancel symbolically and [`collapse_delta`] is three `O(p)` peels, so the
+//! terms cancel symbolically and `collapse_delta` is three `O(p)` peels, so the
 //! rounding floor is `O(p eps)` at any `n`. The random phase gives no such
 //! guarantee.
 //!
@@ -1493,7 +1493,7 @@ pub fn nni_random<T: BonsaiFloat>(
 /// best, repeat until none improves the tree.
 ///
 /// Every candidate is scored by the exact loglikelihood gain ([`Splice::gain`]
-/// plus [`collapse_delta`]), so the phase is monotone. Candidates whose splits
+/// plus `collapse_delta`), so the phase is monotone. Candidates whose splits
 /// match the current tree's are discarded first. A round is one settling sweep
 /// plus one star resolution per edge; only the winner is spliced.
 ///

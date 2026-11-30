@@ -1,7 +1,7 @@
 //! The crate's deterministic pseudo-random source.
 //!
 //! Splitmix64: reproducible on every platform and independent of thread count,
-//! with no dependency to rewrite expected test values. [`SplitMix64`] is
+//! with no dependency to rewrite expected test values. `SplitMix64` is
 //! stateful; [`splitmix64_at`] is stateless (element `i` is the first draw of
 //! `SplitMix64::new(i)`), so an external reference can reproduce a stream.
 
@@ -173,7 +173,7 @@ impl SplitMix64 {
 
 /// One draw from the counter-based form of the stream.
 ///
-/// Equal to the first [`SplitMix64::uniform`] draw of a stream seeded at
+/// Equal to the first `SplitMix64::uniform` draw of a stream seeded at
 /// `index`.
 ///
 /// ### Params

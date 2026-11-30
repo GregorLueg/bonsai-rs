@@ -479,7 +479,7 @@ fn merge_adjacency(adjacency: &mut [Vec<u32>], a: usize, b: usize) {
 ///
 /// Leaves are `0..n_cells` in the caller's order and every branch is one (search
 /// step 4 replaces the lengths). The root keeps three children, see
-/// [`ROOT_MEMBERS`].
+/// `ROOT_MEMBERS`.
 ///
 /// ### Params
 ///

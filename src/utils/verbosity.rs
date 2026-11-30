@@ -58,7 +58,7 @@ pub fn parse_verbosity_level(level: usize) -> Verbosity {
 
 /// Print a progress line whenever a sweep crosses a decile of its work.
 ///
-/// Cheap to call per unit of work; prints only across a [`PROGRESS_STEP_PCT`]
+/// Cheap to call per unit of work; prints only across a `PROGRESS_STEP_PCT`
 /// boundary or at completion. The verbosity check stays with the caller.
 ///
 /// ### Params

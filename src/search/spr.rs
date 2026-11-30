@@ -33,13 +33,13 @@
 //! On the candidate tree's own per-node terms, never on
 //! [`crate::search::polytomy::Splice::gain`]: that gain is exact only against the
 //! tree its star was built from, and a regraft moves a subtree across the tree.
-//! The terms come from the masked views of [`crate::search::masked`], which
+//! The terms come from the masked views of `crate::search::masked`, which
 //! recompute only the paths a move changed and score it as the current total
-//! less the changed terms plus the new ones ([`fixed`]); where the views
-//! decline, [`LazyRows::score`] does the same on a built candidate. An accepted
+//! less the changed terms plus the new ones (`fixed`); where the views
+//! decline, `LazyRows::score` does the same on a built candidate. An accepted
 //! candidate is applied in one relabel of the arena
-//! ([`crate::search::masked::apply_move`]) and its rows written into the current
-//! tree's [`RowStore`]. [`LazyRows`] forms only the rows a proposal reads.
+//! (`crate::search::masked::apply_move`) and its rows written into the current
+//! tree's `RowStore`. `LazyRows` forms only the rows a proposal reads.
 //!
 //! ### Topology only
 //!
@@ -244,7 +244,7 @@ pub struct SprParams {
     /// Beam-search knobs handed to [`place`].
     pub placement: PlacementParams,
     /// Star primitive knobs handed to the polytomy resolution. Its `min_gain`
-    /// is also an absolute floor on an accepted move; see [`acceptance_floor`].
+    /// is also an absolute floor on an accepted move; see `acceptance_floor`.
     pub star: StarParams,
     /// Smallest improvement in the whole-tree loglikelihood that will be
     /// accepted as a move, as a fraction of `max(|L|, 1)`.
@@ -2643,11 +2643,11 @@ fn check_applied<T: BonsaiFloat>(
 
 /// One sweep over the candidate subtrees, performing every improving move.
 ///
-/// Each candidate is looked up by its [`leaf_words`] entry in the tree as it
+/// Each candidate is looked up by its `leaf_words` entry in the tree as it
 /// stands; one whose word no longer names a node was swallowed by an earlier
-/// move and is skipped. The tree is a [`LiveTree`] for the length of the sweep.
+/// move and is skipped. The tree is a `LiveTree` for the length of the sweep.
 ///
-/// A candidate is scored as the current [`fixed`] total less the terms the move
+/// A candidate is scored as the current `fixed` total less the terms the move
 /// changes plus the ones it forms, the per-node terms a fresh
 /// [`NodeState::prune`] sums, so the sweep is monotone. The result's loglikelihood
 /// is a fresh prune of the tree the sweep finished on.
@@ -2661,7 +2661,7 @@ fn check_applied<T: BonsaiFloat>(
 /// attachment found on the older tree. Every candidate is decided against the
 /// tree it was scored on, so the result is independent of the thread count. The
 /// chunk halves on an acceptance and doubles on a clean chunk, between
-/// [`PROPOSAL_CHUNK_MIN`] and [`PROPOSAL_CHUNK_MAX`].
+/// `PROPOSAL_CHUNK_MIN` and `PROPOSAL_CHUNK_MAX`.
 ///
 /// ### Params
 ///

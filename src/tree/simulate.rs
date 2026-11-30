@@ -27,7 +27,7 @@
 //!
 //! ### Determinism
 //!
-//! [`crate::utils::rng::SplitMix64`] gives byte-identical output on every
+//! `crate::utils::rng::SplitMix64` gives byte-identical output on every
 //! platform and thread count. Draws are consumed in a fixed order: `v[g]`,
 //! target means, topology, node positions, measurement noise. Reordering
 //! changes every fixture in the crate.

@@ -47,7 +47,7 @@ const MIN_CENTRE_MEMBERS: usize = 3;
 /// carries its own scale-relative floor.
 const DEFAULT_MIN_GAIN: f64 = 1e-9;
 
-/// How many bound-ordered pairs [`walk_bounded`] scores before it rechecks the
+/// How many bound-ordered pairs `walk_bounded` scores before it rechecks the
 /// stopping rule.
 ///
 /// Ours, measured: wall time is flat above 16 while pairs scored keeps growing,

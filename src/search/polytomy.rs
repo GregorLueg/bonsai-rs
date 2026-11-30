@@ -22,6 +22,7 @@ use crate::search::spr::{LazyRows, RowStore, lazy_centre_star};
 use crate::search::star::{Star, StarParams, StarResult, resolve_star};
 use crate::tree::{NO_NODE, Tree};
 use crate::utils::traits::BonsaiFloat;
+use rayon::prelude::*;
 
 ////////////////
 // Parameters //
@@ -41,6 +42,14 @@ pub(crate) const RESOLVED_STAR_MEMBERS: usize = 3;
 /// [`resolve_polytomies`] rejects a non-positive `min_gain`; a floor merely too
 /// small for the feature count cannot be detected.
 const MAX_SWEEPS: usize = 64;
+
+/// Polytomies per thread resolved in parallel before the scan looks for the
+/// first that merges.
+///
+/// Every sweep resolves stars in post-order until one merges; the stars after
+/// it in its batch are wasted work. Larger batches waste more after an early
+/// merge, smaller ones leave threads idle. Ours, not tuned.
+const POLYTOMY_BATCH_PER_THREAD: usize = 1;
 
 ///////////////////
 // Input, output //
@@ -711,19 +720,30 @@ pub fn resolve_polytomies<T: BonsaiFloat>(
         let identity: Vec<u32> = (0..tree.n_nodes() as u32).collect();
         let rows = LazyRows::new(&tree, &identity, &tree, &store)?;
 
+        // Degree test off the tree first: building a star copies `O(deg p)` rows.
+        let polytomies: Vec<u32> = tree
+            .internal_postorder()
+            .filter(|&node| is_polytomy(&tree, node))
+            .collect();
+        let batch = POLYTOMY_BATCH_PER_THREAD * rayon::current_num_threads();
         let mut accepted: Option<(Tree, Vec<u32>)> = None;
-        for node in tree.internal_postorder() {
-            // Degree test off the tree first: building a star copies `O(deg p)` rows.
-            if !is_polytomy(&tree, node) {
-                continue;
-            }
-            let star = lazy_centre_star(&tree, &rows, node)?;
-            // Splicing is `O(n)`, so resolve first and splice only a kept result.
-            let result = resolve_star(star.view(), params)?;
-            if !result.merges.is_empty() {
-                let (next, to_old) = splice_result_mapped(&tree, &star, &result)?;
-                accepted = Some((next, to_old));
-                break;
+        'scan: for nodes in polytomies.chunks(batch.max(1)) {
+            // Each star is resolved on its own, so the first in post-order that
+            // merges, or fails, is the one the sequential scan would stop at.
+            let resolved: Vec<Result<Option<(CentreStar<T>, StarResult<T>)>, BonsaiErrors>> = nodes
+                .par_iter()
+                .map(|&node| {
+                    let star = lazy_centre_star(&tree, &rows, node)?;
+                    let result = resolve_star(star.view(), params)?;
+                    Ok((!result.merges.is_empty()).then_some((star, result)))
+                })
+                .collect();
+            for r in resolved {
+                if let Some((star, result)) = r? {
+                    // Splicing is `O(n)`, so only a kept result is spliced.
+                    accepted = Some(splice_result_mapped(&tree, &star, &result)?);
+                    break 'scan;
+                }
             }
         }
         drop(rows);

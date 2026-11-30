@@ -1,5 +1,22 @@
 # News
 
+## 0.4.0
+
+Vendors `bonsai-rs` 0.3.4.
+
+**Breaking**
+
+- `reroot` defaults to `False`, as in the Rust crate. The root, and so the
+  node order, differs from 0.3.3 unless you pass `reroot=True`; the
+  likelihood does not.
+
+**New**
+
+- `bs.anndata.bonsai(adata)` and `bs.anndata.sanity(adata)`, with the
+  `anndata` extra. Counts come straight from a layer, float or integer, and
+  Sanity keeps only the genes Bonsai uses. `adata` is left untouched; the
+  result carries cell and gene names and a pandas `nodes` table.
+
 ## 0.3.3
 
 Vendors `bonsai-rs` 0.3.3: a faster Ward linkage start.

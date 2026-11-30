@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4
+
+**Performance**
+
+- Step 8: the polytomy scan resolves its stars in parallel batches. Same trees
+  at the same seed.
+
 ## 0.3.3
 
 **Performance**

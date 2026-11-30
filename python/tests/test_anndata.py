@@ -65,6 +65,19 @@ def test_other_layouts_match(adata, reference, fmt):
     _same_tree(bs.anndata.bonsai(ad).result, reference)
 
 
+@pytest.mark.parametrize(
+    "dtype", [np.float64, np.int32, np.int64, np.uint16, np.uint32, np.uint8], ids=str
+)
+def test_count_dtypes_match(adata, dtype):
+    # Capped so every dtype holds the counts exactly.
+    ad = adata.copy()
+    capped = ad.layers["counts"].minimum(255).astype(np.float32)
+    ad.layers["counts"] = capped
+    want = bs.anndata.bonsai(ad).result
+    ad.layers["counts"] = capped.astype(dtype)
+    _same_tree(bs.anndata.bonsai(ad).result, want)
+
+
 def test_non_canonical_csr_matches(adata, reference):
     # Every count split into two duplicate entries, each row's columns reversed.
     csr = adata.layers["counts"]

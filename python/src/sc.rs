@@ -9,7 +9,7 @@
 
 use bonsai_rs::prelude::*;
 use numpy::{Element, IntoPyArray, PyReadonlyArray1};
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sanity_sc_rs::config::SanityParams;
@@ -47,6 +47,29 @@ struct CellMajor<'a, T, I> {
 /////////////
 // Helpers //
 /////////////
+
+/// A CSR value dtype the counts can be read in without a copy.
+trait Count: Copy + Element + Sync {
+    /// The value as `f64`, exact for every count Sanity accepts.
+    ///
+    /// ### Returns
+    ///
+    /// The value, rounded only past `2^53`, which the `u32` check rejects.
+    fn to_f64(self) -> f64;
+}
+
+/// [`Count`] for the dtypes AnnData stores counts in.
+macro_rules! impl_count {
+    ($($t:ty),*) => {$(
+        impl Count for $t {
+            #[inline]
+            fn to_f64(self) -> f64 {
+                self as f64
+            }
+        }
+    )*};
+}
+impl_count!(f32, f64, i32, i64, u16, u32);
 
 /// A scipy index as `usize`.
 ///
@@ -133,7 +156,7 @@ fn cell_major<'a, T, I: Copy + TryInto<usize>>(
 /// The gene-major counts over `genes` and the per-cell totals, or a
 /// `ValueError` on a repeated or out-of-range gene, a column past `n_genes`, or
 /// a count that is not a non-negative integer within `u32`.
-fn gene_major<T: Copy + Into<f64>, I: Copy + TryInto<usize>>(
+fn gene_major<T: Count, I: Copy + TryInto<usize>>(
     x: &CellMajor<'_, T, I>,
     genes: &[usize],
 ) -> PyResult<(CountMatrix, Vec<f64>)> {
@@ -167,7 +190,7 @@ fn gene_major<T: Copy + Into<f64>, I: Copy + TryInto<usize>>(
                     x.n_genes
                 ))
             })?;
-            let v: f64 = v.into();
+            let v = v.to_f64();
             if !(v.is_finite() && v >= 0.0 && v.fract() == 0.0 && v <= u32::MAX as f64) {
                 return Err(PyValueError::new_err(format!(
                     "count {v} at cell {cell}, gene {gene} is not a non-negative \
@@ -193,7 +216,7 @@ fn gene_major<T: Copy + Into<f64>, I: Copy + TryInto<usize>>(
         for (&g, &v) in x.indices[start..end].iter().zip(&x.data[start..end]) {
             // Checked in the first pass.
             let s = slot[to_index(g)?];
-            let v: f64 = v.into();
+            let v = v.to_f64();
             if s == NO_SLOT || v == 0.0 {
                 continue;
             }
@@ -228,7 +251,7 @@ fn gene_major_typed<T, I>(
     genes: &[usize],
 ) -> PyResult<(CountMatrix, Vec<f64>)>
 where
-    T: Copy + Into<f64> + Element + Sync,
+    T: Count,
     I: Copy + TryInto<usize> + Element + Sync,
 {
     let data = data.extract::<PyReadonlyArray1<T>>()?;
@@ -238,12 +261,59 @@ where
     py.detach(|| gene_major(&x, genes))
 }
 
+/// Whether `a` is a one-dimensional array of `T`.
+///
+/// ### Params
+///
+/// * `a` - Any Python object
+///
+/// ### Returns
+///
+/// `true` if it extracts as a `PyReadonlyArray1<T>`.
+fn is_array<T: Element>(a: &Bound<'_, PyAny>) -> bool {
+    a.extract::<PyReadonlyArray1<T>>().is_ok()
+}
+
+/// [`gene_major_typed`] at the dtype of `data`, for one index dtype.
+///
+/// ### Params
+///
+/// * `py` - Attached interpreter token
+/// * `data`, `indices`, `indptr` - The CSR buffers
+/// * `n_genes` - Number of columns
+/// * `genes` - Candidate genes
+///
+/// ### Returns
+///
+/// As [`gene_major`], or a `TypeError` on a value dtype without a [`Count`].
+fn read_values<I: Copy + TryInto<usize> + Element + Sync>(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    indices: &Bound<'_, PyAny>,
+    indptr: &Bound<'_, PyAny>,
+    n_genes: usize,
+    genes: &[usize],
+) -> PyResult<(CountMatrix, Vec<f64>)> {
+    macro_rules! try_dtypes {
+        ($($t:ty),*) => {$(
+            if is_array::<$t>(data) {
+                return gene_major_typed::<$t, I>(py, data, indices, indptr, n_genes, genes);
+            }
+        )*};
+    }
+    try_dtypes!(f32, f64, i32, i64, u16, u32);
+    Err(PyTypeError::new_err(
+        "count data must be float32, float64, int32, int64, uint16 or uint32",
+    ))
+}
+
 /// Read the counts out of borrowed CSR buffers of any supported dtype.
 ///
 /// ### Params
 ///
 /// * `py` - Attached interpreter token
-/// * `data` - CSR values, `float32` or `float64`
+/// * `data` - CSR values, `float32`, `float64`, `int32`, `int64`, `uint16`
+///   or `uint32`
 /// * `indices` - CSR columns, `int32` or `int64`
 /// * `indptr` - CSR row offsets, the dtype of `indices`
 /// * `n_genes` - Number of columns
@@ -260,13 +330,10 @@ fn read_counts(
     n_genes: usize,
     genes: &[usize],
 ) -> PyResult<(CountMatrix, Vec<f64>)> {
-    let f32_data = data.extract::<PyReadonlyArray1<f32>>().is_ok();
-    let i32_index = indices.extract::<PyReadonlyArray1<i32>>().is_ok();
-    match (f32_data, i32_index) {
-        (true, true) => gene_major_typed::<f32, i32>(py, data, indices, indptr, n_genes, genes),
-        (true, false) => gene_major_typed::<f32, i64>(py, data, indices, indptr, n_genes, genes),
-        (false, true) => gene_major_typed::<f64, i32>(py, data, indices, indptr, n_genes, genes),
-        (false, false) => gene_major_typed::<f64, i64>(py, data, indices, indptr, n_genes, genes),
+    if is_array::<i32>(indices) {
+        read_values::<i32>(py, data, indices, indptr, n_genes, genes)
+    } else {
+        read_values::<i64>(py, data, indices, indptr, n_genes, genes)
     }
 }
 
@@ -416,7 +483,8 @@ fn gene_vec(genes: &PyReadonlyArray1<'_, u32>) -> PyResult<Vec<usize>> {
 ///
 /// ### Params
 ///
-/// * `data` - CSR values, `float32` or `float64`, raw integral counts
+/// * `data` - CSR values, raw integral counts, any dtype [`read_counts`]
+///   takes
 /// * `indices` - CSR columns, `int32` or `int64`
 /// * `indptr` - CSR row offsets, the dtype of `indices`
 /// * `n_genes` - Number of columns

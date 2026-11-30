@@ -29,6 +29,9 @@ from ._types import BonsaiResult, SanityResult
 from .core import Search, Start, VarianceRule, _result
 from .tree import to_newick
 
+# Value dtypes the Rust reader takes as they are.
+_NATIVE_DTYPES = (np.float32, np.float64, np.int32, np.int64, np.uint16, np.uint32)
+
 ###########
 # Records #
 ###########
@@ -90,8 +93,9 @@ def _counts(adata: AnnData, layer: str | None) -> tuple[sparse.csr_matrix, pd.In
     """The count matrix as a canonical CSR, and its gene names.
 
     A layer of that name wins over ``"raw"``, which otherwise means
-    ``adata.raw.X``. CSR with `float32` or `float64` data passes through
-    uncopied; anything else costs one conversion.
+    ``adata.raw.X``. CSR with `float32`, `float64`, `int32`, `int64`,
+    `uint16` or `uint32` data passes through uncopied; anything else costs one
+    conversion.
 
     Raises:
         ValueError: If the layer does not exist.
@@ -122,7 +126,7 @@ def _counts(adata: AnnData, layer: str | None) -> tuple[sparse.csr_matrix, pd.In
     if not csr.has_canonical_format:
         csr = csr.copy()
         csr.sum_duplicates()
-    if csr.dtype not in (np.float32, np.float64):
+    if csr.dtype not in _NATIVE_DTYPES:
         csr = sparse.csr_matrix(
             (csr.data.astype(np.float32), csr.indices, csr.indptr), shape=csr.shape
         )

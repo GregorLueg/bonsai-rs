@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.3.4
+## 0.4.0
 
-**Removed**
+**Breaking**
 
-- `search::spr::spr_round`, `search::polytomy::centre_star` and
+- Removed `search::spr::spr_round`, `search::polytomy::centre_star` and
   `search::star::star_tree`, which had no callers. Use `spr`, and
   `star_tree_with(star, params, &mut AllPairs, verbosity)`.
 

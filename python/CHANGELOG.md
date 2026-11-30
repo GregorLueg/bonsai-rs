@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-Vendors `bonsai-rs` 0.3.4.
+Vendors `bonsai-rs` 0.4.0.
 
 **Breaking**
 

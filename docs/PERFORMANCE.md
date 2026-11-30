@@ -6,7 +6,7 @@ this file started 2026-09-12, so rows dated then were measured on or before it.
 
 ## Now
 
-`BonsaiParams::default()` in 0.3.4, `f32` storage, on SI section E counts
+`BonsaiParams::default()` in 0.4.0, `f32` storage, on SI section E counts
 simulated from Baron's gene means and depths, through the Rust Sanity route
 (`sanity_select` with the ingest keep test), 2026-11-30:
 

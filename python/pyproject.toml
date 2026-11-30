@@ -27,9 +27,12 @@ Changelog = "https://github.com/GregorLueg/bonsai-rs/blob/main/python/CHANGELOG.
 sparse = ["scipy>=1.9"]
 # `BonsaiResult.plot`. Everything else needs numpy only.
 plot = ["matplotlib>=3.5"]
+# `bonsai_rs.anndata.bonsai(adata, ...)`. scipy and pandas come with anndata.
+anndata = ["anndata>=0.10"]
 
 [dependency-groups]
 dev = [
+    "anndata>=0.10",
     "maturin>=1.15,<2.0",
     "pytest>=8",
     "ruff>=0.9",
@@ -39,6 +42,7 @@ dev = [
 # mkdocstrings reads the installed package, so a docs build needs the compiled
 # extension present: `maturin develop --release` before `mkdocs build`.
 docs = [
+    "anndata>=0.10",
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
     "mkdocstrings[python]>=0.27",

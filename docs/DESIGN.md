@@ -56,7 +56,7 @@ the arena at the start of the step and turned back into one at the end.
 
 ## State layout
 
-`NodeState`, row-major `[node][feature]`, sequential. Every prune goes through
+`NodeState`, row-major `[node][feature]`, one layout. Every prune goes through
 it. A second, feature-blocked parallel layout was faster on the kernel, only
 ever called by a benchmark, and deleted; [performance](PERFORMANCE.md) has the story.
 

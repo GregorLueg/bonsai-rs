@@ -62,7 +62,8 @@ class BonsaiResult:
         features: Input column of each retained feature, ascending. For
             `bonsai_from_counts` these index the genes of the count matrix.
         dropped: Genes the Sanity conversion dropped as ill-conditioned. Empty
-            unless the run started from counts.
+            unless the run started from counts. From `bonsai_rs.anndata`, every
+            candidate gene not in ``features``.
         node_means: Posterior mean of every node, ``(n_nodes, n_retained)``,
             in the input's units. Rows ``n_leaves:`` are the ancestors.
         node_sds: Posterior standard deviation, same layout.

@@ -15,6 +15,7 @@ use numpy::{Element, IntoPyArray, PyArrayMethods, PyReadonlyArray1, PyReadonlyAr
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
+use sanity_sc_rs::SanityOutput;
 use sanity_sc_rs::config::{SanityParams, VarianceRule, Verbosity as SanityVerbosity};
 use sanity_sc_rs::float::SanityFloat;
 use sanity_sc_rs::input::CountMatrix;
@@ -24,8 +25,12 @@ use crate::error::BErr;
 use crate::gpu::{check, run_sanity};
 
 /// What a float has to be to go through every path in this file.
-trait Float: BonsaiFloat + SanityFloat + Element {}
+pub(crate) trait Float: BonsaiFloat + SanityFloat + Element {}
 impl<T: BonsaiFloat + SanityFloat + Element> Float for T {}
+
+/// A reconstruction from counts: the result, its features and the genes S5
+/// dropped, both as rows of the count matrix.
+pub(crate) type Fitted<T> = (BonsaiResult<T>, Vec<usize>, Vec<usize>);
 
 /////////////
 // Helpers //
@@ -74,7 +79,7 @@ fn pair<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<Pair<'py>
 /// ### Returns
 ///
 /// The parameters, or a `ValueError` on an unknown start or search.
-fn params(
+pub(crate) fn params(
     start: &str,
     search: &str,
     min_snr: Option<f64>,
@@ -127,7 +132,7 @@ fn params(
 /// ### Returns
 ///
 /// The parameters, or a `ValueError`.
-fn sanity_params(
+pub(crate) fn sanity_params(
     rule: &str,
     fixed_variance: Option<f64>,
     verbose: usize,
@@ -252,6 +257,24 @@ fn sanity_out<'py, T: Float>(
     gpu: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let out = py.detach(|| run_sanity::<T>(counts, totals, sp, gpu))?;
+    sanity_dict(py, out)
+}
+
+/// Pack a Sanity run into a dict of numpy arrays.
+///
+/// ### Params
+///
+/// * `py` - Attached interpreter token
+/// * `out` - The run
+///
+/// ### Returns
+///
+/// Gene-major `(n_genes, n_cells)` matrices and per-gene vectors, over the
+/// genes the run stored.
+pub(crate) fn sanity_dict<'py, T: Float>(
+    py: Python<'py>,
+    out: SanityOutput<T>,
+) -> PyResult<Bound<'py, PyDict>> {
     let (g, c) = (out.n_genes, out.n_cells);
     let d = PyDict::new(py);
     d.set_item(
@@ -480,24 +503,43 @@ fn chain<'py, T: Float>(
     gpu: bool,
     verbosity: Verbosity,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let (res, genes, dropped) = py.detach(|| -> Result<_, BErr> {
+    let (res, features, dropped) = py.detach(|| -> Result<_, BErr> {
         let out = run_sanity::<T>(counts, totals, sp, gpu)?;
-        let lik = from_sanity_output(&out, Some(bp.ingest))?;
-        let k = lik.features.len();
-        let res = bonsai_run(
-            &lik.means,
-            &lik.sds,
-            lik.n_cells,
-            k,
-            Some(&lik.variances),
-            Some(bp),
-            verbosity,
-        )?;
-        Ok((res, lik.features, lik.dropped))
+        tree_from_sanity(&out, bp, verbosity)
     })?;
-    // `res.features` indexes the S5 survivors; map back to the count matrix.
-    let features = res.features.iter().map(|&k| genes[k]).collect();
     result_out(py, res, features, dropped)
+}
+
+/// S5 then Bonsai over a finished Sanity run.
+///
+/// ### Params
+///
+/// * `out` - The Sanity run, full or from a `sanity_select`
+/// * `bp` - Bonsai parameters, whose ingest knobs drive S5
+/// * `verbosity` - How much the tree search prints
+///
+/// ### Returns
+///
+/// The reconstruction, the retained features and the genes S5 dropped, both
+/// as row indices of the count matrix Sanity was given.
+pub(crate) fn tree_from_sanity<T: Float>(
+    out: &SanityOutput<T>,
+    bp: BonsaiParams,
+    verbosity: Verbosity,
+) -> Result<Fitted<T>, BErr> {
+    let lik = from_sanity_output(out, Some(bp.ingest))?;
+    let res = bonsai_run(
+        &lik.means,
+        &lik.sds,
+        lik.n_cells,
+        lik.features.len(),
+        Some(&lik.variances),
+        Some(bp),
+        verbosity,
+    )?;
+    // `res.features` indexes the S5 survivors; map back to the count matrix.
+    let features = res.features.iter().map(|&k| lik.features[k]).collect();
+    Ok((res, features, lik.dropped))
 }
 
 //////////////

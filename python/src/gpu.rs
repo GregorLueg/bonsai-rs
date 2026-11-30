@@ -6,10 +6,10 @@
 //! is `f32` throughout, since wgpu has no `f64`.
 
 use pyo3::prelude::*;
-use sanity_sc_rs::SanityOutput;
 use sanity_sc_rs::config::SanityParams;
 use sanity_sc_rs::float::SanityFloat;
 use sanity_sc_rs::input::CountMatrix;
+use sanity_sc_rs::{GeneView, SanityOutput};
 
 use crate::error::{BErr, BonsaiError};
 
@@ -125,4 +125,54 @@ pub(crate) fn run_sanity<T: SanityFloat>(
     }
     let _ = gpu;
     Ok(sanity_sc_rs::sanity::<T>(counts, totals, Some(sp))?)
+}
+
+/// [`run_sanity`], storing only the genes `keep` accepts.
+///
+/// On the GPU the predicate sees the device's `f32` rows widened to `f64`, so
+/// a gene sitting on a threshold can go the other way from the CPU run.
+///
+/// ### Params
+///
+/// * `counts` - The counts
+/// * `totals` - Total UMIs per cell over all genes
+/// * `sp` - Sanity parameters
+/// * `gpu` - Run on the GPU; [`check`] must have passed for it
+/// * `keep` - Returns `true` for a gene to store
+///
+/// ### Returns
+///
+/// The kept genes, with their rows of `counts` in `genes`, or the error
+/// either path raised.
+pub(crate) fn run_sanity_select<T, F>(
+    counts: &CountMatrix,
+    totals: &[f64],
+    sp: SanityParams,
+    gpu: bool,
+    keep: F,
+) -> Result<SanityOutput<T>, BErr>
+where
+    T: SanityFloat,
+    F: Fn(GeneView<'_>) -> bool + Sync,
+{
+    #[cfg(feature = "gpu")]
+    if gpu {
+        use cubecl::wgpu::WgpuDevice;
+
+        let client = cubecl::Device::from(WgpuDevice::default()).client();
+        return Ok(sanity_sc_rs::gpu::sanity_gpu_select::<T, F>(
+            counts,
+            totals,
+            Some(sp),
+            &client,
+            keep,
+        )?);
+    }
+    let _ = gpu;
+    Ok(sanity_sc_rs::sanity_select::<T, F>(
+        counts,
+        totals,
+        Some(sp),
+        keep,
+    )?)
 }

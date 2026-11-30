@@ -9,6 +9,7 @@ mod convert;
 mod error;
 mod gpu;
 mod run;
+mod sc;
 mod tree;
 
 ////////////
@@ -37,6 +38,8 @@ fn _bonsai_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(run::bonsai, m)?)?;
     m.add_function(wrap_pyfunction!(run::bonsai_from_counts, m)?)?;
     m.add_function(wrap_pyfunction!(run::simulate, m)?)?;
+    m.add_function(wrap_pyfunction!(sc::bonsai_cell_major, m)?)?;
+    m.add_function(wrap_pyfunction!(sc::sanity_cell_major, m)?)?;
 
     m.add_function(wrap_pyfunction!(tree::to_newick, m)?)?;
     m.add_function(wrap_pyfunction!(tree::read_newick, m)?)?;

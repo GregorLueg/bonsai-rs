@@ -139,6 +139,9 @@ import bonsai_rs as bs
 
 res = bs.bonsai_from_counts(counts, verbose=1)  # cells x genes, dense or scipy sparse
 xy = bs.layout(res.tree)
+
+tree = bs.anndata.bonsai(adata, layer="counts")  # needs bonsai-rs[anndata]
+tree.nodes  # pandas, one row per node, cell names on the leaves
 ```
 
 `verbose` is `0`, `1` or `2`, as `Quiet`, `Normal` and `Detailed` above. It

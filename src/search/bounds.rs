@@ -11,7 +11,7 @@
 //! ellipsoid's whole slack to every gain. Here the distance the centre actually
 //! travelled is accumulated per round and a pair's bound is its gain plus that
 //! distance times its unit slack. `nsteps` then only decides when the
-//! linearisation is redrawn; see [`DEFAULT_NSTEPS`].
+//! linearisation is redrawn; see `DEFAULT_NSTEPS`.
 //!
 //! Not a strict bound: the linearisation can underestimate.
 //!

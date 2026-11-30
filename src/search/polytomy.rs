@@ -1,10 +1,10 @@
 //! Polytomy resolution (SPEC.md section 9.2) and the splice primitive the rest
 //! of the search is built on.
 //!
-//! Steps 3, 5 and 6 build a star around a node `X` ([`centre_star`]), resolve
+//! Steps 3, 5 and 6 build a star around a node `X` (`build_centre_star`), resolve
 //! it with [`crate::search::star::resolve_star`] and splice the result back
 //! ([`splice_star`]). The star is `X`'s children plus its upstream side as one
-//! more member, read off [`UpState`], so "stop at three members" means
+//! more member, read off [`crate::model::global::UpState`], so "stop at three members" means
 //! "resolved" for internal nodes and the root alike.
 //!
 //! The upstream member is not a node: it stands for everything outside `X`'s
@@ -15,13 +15,12 @@
 //! back in.
 
 use crate::errors::BonsaiErrors;
-use crate::model::global::UpState;
-use crate::model::likelihood::NodeState;
 use crate::search::Leaves;
 use crate::search::spr::{LazyRows, RowStore, lazy_centre_star};
 use crate::search::star::{Star, StarParams, StarResult, resolve_star};
 use crate::tree::{NO_NODE, Tree};
 use crate::utils::traits::BonsaiFloat;
+use rayon::prelude::*;
 
 ////////////////
 // Parameters //
@@ -41,6 +40,14 @@ pub(crate) const RESOLVED_STAR_MEMBERS: usize = 3;
 /// [`resolve_polytomies`] rejects a non-positive `min_gain`; a floor merely too
 /// small for the feature count cannot be detected.
 const MAX_SWEEPS: usize = 64;
+
+/// Polytomies per thread resolved in parallel before the scan looks for the
+/// first that merges.
+///
+/// Every sweep resolves stars in post-order until one merges; the stars after
+/// it in its batch are wasted work. Larger batches waste more after an early
+/// merge, smaller ones leave threads idle. Ours, not tuned.
+const POLYTOMY_BATCH_PER_THREAD: usize = 1;
 
 ///////////////////
 // Input, output //
@@ -429,27 +436,31 @@ pub(crate) fn splice_result<T: BonsaiFloat>(
     rebuild(&parent, &branch, tree.root(), tree.n_leaves())
 }
 
-/// Build the star around a node: its children, plus its upstream side.
+/// The star around a node, wherever its rows live.
 ///
-/// The upstream member is [`UpState`]'s row for the centre, with the centre's
-/// own branch, so nothing is transformed on the way in.
+/// Children first in the tree's order, then the upstream member with the
+/// centre's own branch: the member order the primitive's pair scan and
+/// tie-breaking read, so every caller must build through here.
 ///
 /// ### Params
 ///
 /// * `tree` - The tree
-/// * `down` - Down rows, settled by [`NodeState::prune`] against this tree
-/// * `up` - Up rows, settled by [`UpState::sweep`] against the same
+/// * `p` - Number of features
 /// * `centre` - Internal node to build the star around
+/// * `push_down` - Appends a child's down means and precisions
+/// * `push_up` - Appends the centre's up means and precisions; called only
+///   when the centre has a parent
 ///
 /// ### Returns
 ///
 /// The star, or `NodeOutOfRange` for an index outside the arena, or
 /// `MalformedTree` if the centre is a leaf.
-pub fn centre_star<T: BonsaiFloat>(
+pub(crate) fn build_centre_star<T: BonsaiFloat>(
     tree: &Tree,
-    down: &NodeState<T>,
-    up: &UpState<T>,
+    p: usize,
     centre: u32,
+    mut push_down: impl FnMut(u32, &mut Vec<T>, &mut Vec<T>),
+    push_up: impl FnOnce(&mut Vec<T>, &mut Vec<T>),
 ) -> Result<CentreStar<T>, BonsaiErrors> {
     if centre as usize >= tree.n_nodes() {
         return Err(BonsaiErrors::NodeOutOfRange {
@@ -464,7 +475,6 @@ pub fn centre_star<T: BonsaiFloat>(
         });
     }
 
-    let p = down.n_features();
     let parent = tree.parent(centre);
     let n = kids.len() + usize::from(parent.is_some());
     let mut star = CentreStar {
@@ -480,14 +490,12 @@ pub fn centre_star<T: BonsaiFloat>(
 
     for &child in kids {
         star.member_nodes.push(child);
-        star.means.extend_from_slice(down.means(child));
-        star.precisions.extend_from_slice(down.precisions(child));
+        push_down(child, &mut star.means, &mut star.precisions);
         star.branch.push(tree.branch(child));
     }
     if let Some(par) = parent {
         star.member_nodes.push(par);
-        star.means.extend_from_slice(up.means(centre));
-        star.precisions.extend_from_slice(up.precisions(centre));
+        push_up(&mut star.means, &mut star.precisions);
         star.branch.push(tree.branch(centre));
     }
     Ok(star)
@@ -498,7 +506,7 @@ pub fn centre_star<T: BonsaiFloat>(
 /// ### Params
 ///
 /// * `tree` - The tree the star was built from
-/// * `star` - The star, from [`centre_star`] or from an interchange's collapse
+/// * `star` - The star, from `build_centre_star` or from an interchange's collapse
 /// * `params` - Star primitive knobs, or `None` for the defaults
 ///
 /// ### Returns
@@ -611,17 +619,17 @@ pub(crate) fn collapse_zero_edges(tree: &Tree) -> Result<Option<(Tree, Vec<u32>)
 
 /// Resolve every polytomy in a tree (SPEC.md section 9.2).
 ///
-/// Each sweep collapses zero-length edges ([`collapse_zero_edges`]), then
+/// Each sweep collapses zero-length edges (`collapse_zero_edges`), then
 /// resolves the first node (ascending index, a post-order) whose star exceeds
-/// [`RESOLVED_STAR_MEMBERS`], and restarts because [`Tree::from_parents`]
+/// `RESOLVED_STAR_MEMBERS`, and restarts because [`Tree::from_parents`]
 /// renumbers internal nodes. It runs to a fixed point: termination rests on
 /// every accepted resolution raising the loglikelihood by more than `min_gain`,
 /// the collapse leaving it alone, and finitely many topologies. Collapsing every
 /// sweep gave 3 to 4 times as many resolutions and closer recovery than
 /// collapsing once on entry.
 ///
-/// Down rows are settled once and kept in a [`RowStore`]; stars read up rows
-/// through [`LazyRows`], so a sweep costs its stars and `O(depth p)` chains
+/// Down rows are settled once and kept in a `RowStore`; stars read up rows
+/// through `LazyRows`, so a sweep costs its stars and `O(depth p)` chains
 /// rather than a full settle (69 s to 3.5 s on 25k cells, 2026-09-26, same
 /// loglikelihood). One resolution per sweep, since each changes every up row.
 ///
@@ -673,19 +681,30 @@ pub fn resolve_polytomies<T: BonsaiFloat>(
         let identity: Vec<u32> = (0..tree.n_nodes() as u32).collect();
         let rows = LazyRows::new(&tree, &identity, &tree, &store)?;
 
+        // Degree test off the tree first: building a star copies `O(deg p)` rows.
+        let polytomies: Vec<u32> = tree
+            .internal_postorder()
+            .filter(|&node| is_polytomy(&tree, node))
+            .collect();
+        let batch = POLYTOMY_BATCH_PER_THREAD * rayon::current_num_threads();
         let mut accepted: Option<(Tree, Vec<u32>)> = None;
-        for node in tree.internal_postorder() {
-            // Degree test off the tree first: building a star copies `O(deg p)` rows.
-            if !is_polytomy(&tree, node) {
-                continue;
-            }
-            let star = lazy_centre_star(&tree, &rows, node)?;
-            // Splicing is `O(n)`, so resolve first and splice only a kept result.
-            let result = resolve_star(star.view(), params)?;
-            if !result.merges.is_empty() {
-                let (next, to_old) = splice_result_mapped(&tree, &star, &result)?;
-                accepted = Some((next, to_old));
-                break;
+        'scan: for nodes in polytomies.chunks(batch.max(1)) {
+            // Each star is resolved on its own, so the first in post-order that
+            // merges, or fails, is the one the sequential scan would stop at.
+            let resolved: Vec<Result<Option<_>, BonsaiErrors>> = nodes
+                .par_iter()
+                .map(|&node| {
+                    let star = lazy_centre_star(&tree, &rows, node)?;
+                    let result = resolve_star(star.view(), params)?;
+                    Ok((!result.merges.is_empty()).then_some((star, result)))
+                })
+                .collect();
+            for r in resolved {
+                if let Some((star, result)) = r? {
+                    // Splicing is `O(n)`, so only a kept result is spliced.
+                    accepted = Some(splice_result_mapped(&tree, &star, &result)?);
+                    break 'scan;
+                }
             }
         }
         drop(rows);
@@ -717,9 +736,13 @@ pub fn resolve_polytomies<T: BonsaiFloat>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::global::UpState;
+    use crate::model::likelihood::NodeState;
+    use crate::search::fixtures::centre_star;
     use crate::tree::simulate::{
         SimulationParams, robinson_foulds, simulate_binary_random_branches, splits,
     };
+    use crate::utils::verbosity::Verbosity;
     use approx::assert_relative_eq;
 
     /// Settle a tree's down and up rows against leaf data.
@@ -1164,7 +1187,7 @@ mod tests {
         // edges are polytomies in everything
         // but the arena, and step 3 counted degrees only and so did nothing at
         // all on it. This is the pipeline's own step 2 followed by its step 3.
-        use crate::search::star::{Star, star_tree};
+        use crate::search::star::{AllPairs, Star, star_tree_with};
         let (p, n) = (64usize, 128usize);
         let (_, m, w) = dataset(n, p, 21);
         let leaves = Leaves {
@@ -1172,7 +1195,7 @@ mod tests {
             precisions: &w,
             n_features: p,
         };
-        let (merged, _) = star_tree(
+        let (merged, _) = star_tree_with(
             Star {
                 means: &m,
                 precisions: &w,
@@ -1180,6 +1203,8 @@ mod tests {
                 n_features: p,
             },
             None,
+            &mut AllPairs,
+            Verbosity::Quiet,
         )
         .expect("star tree");
 

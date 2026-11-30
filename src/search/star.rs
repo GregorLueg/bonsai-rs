@@ -47,7 +47,7 @@ const MIN_CENTRE_MEMBERS: usize = 3;
 /// carries its own scale-relative floor.
 const DEFAULT_MIN_GAIN: f64 = 1e-9;
 
-/// How many bound-ordered pairs [`walk_bounded`] scores before it rechecks the
+/// How many bound-ordered pairs `walk_bounded` scores before it rechecks the
 /// stopping rule.
 ///
 /// Ours, measured: wall time is flat above 16 while pairs scored keeps growing,
@@ -1268,7 +1268,7 @@ pub fn resolve_star_with<T: BonsaiFloat, C: CandidatePairs<T>>(
     })
 }
 
-/// Run the primitive and assemble the result into a [`Tree`].
+/// Resolve a star into a tree, choosing which candidate pairs are considered.
 ///
 /// Step 2 of the search (SPEC.md section 9): the members are the leaves, the
 /// centre becomes the root, and whatever is still attached to the centre when
@@ -1280,32 +1280,14 @@ pub fn resolve_star_with<T: BonsaiFloat, C: CandidatePairs<T>>(
 /// keep its own indexing, or recover the effective leaves from the finished
 /// tree with [`crate::model::likelihood::NodeState::prune`].
 ///
-/// ### Params
-///
-/// * `star` - The leaves and their branches to the root
-/// * `params` - Tuning knobs, or `None` for the defaults
-///
-/// ### Returns
-///
-/// The tree and the total loglikelihood gain over the star it started from, or
-/// the error the primitive or the arena failed with.
-pub fn star_tree<T: BonsaiFloat>(
-    star: Star<'_, T>,
-    params: Option<StarParams>,
-) -> Result<(Tree, f64), BonsaiErrors> {
-    star_tree_with(star, params, &mut AllPairs, Verbosity::Quiet)
-}
-
-/// Resolve a star into a tree, choosing which candidate pairs are considered.
-///
-/// The exhaustive scan of [`star_tree`] is `O(n^3 p)` over a star.
+/// The exhaustive scan, [`AllPairs`], is `O(n^3 p)` over a star.
 /// [`crate::search::candidates::KnnCandidates`] and
 /// [`crate::search::bounds::EllipsoidBounds`] avoid that and compose, bounds
 /// outermost:
 ///
 /// ```ignore
 /// let mut provider = EllipsoidBounds::new(KnnCandidates::new(None));
-/// let (tree, gain) = star_tree_with(star, None, &mut provider)?;
+/// let (tree, gain) = star_tree_with(star, None, &mut provider, Verbosity::Quiet)?;
 /// ```
 ///
 /// ### Params
@@ -1349,6 +1331,7 @@ pub fn star_tree_with<T: BonsaiFloat, C: CandidatePairs<T>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::search::fixtures::leaf_sets;
 
     use crate::model::likelihood::NodeState;
     use crate::tree::simulate::splits;
@@ -1602,32 +1585,6 @@ mod tests {
         state.prune(tree)
     }
 
-    /// Leaves below every node of a tree.
-    ///
-    /// ### Params
-    ///
-    /// * `tree` - The tree
-    ///
-    /// ### Returns
-    ///
-    /// One sorted leaf set per node.
-    fn leaf_sets(tree: &Tree) -> Vec<Vec<u32>> {
-        let mut sets: Vec<Vec<u32>> = vec![Vec::new(); tree.n_nodes()];
-        for leaf in 0..tree.n_leaves() {
-            sets[leaf].push(leaf as u32);
-        }
-        for node in tree.internal_postorder() {
-            let mut here: Vec<u32> = tree
-                .children(node)
-                .iter()
-                .flat_map(|&c| sets[c as usize].clone())
-                .collect();
-            here.sort_unstable();
-            sets[node as usize] = here;
-        }
-        sets
-    }
-
     #[test]
     fn test_degenerate_input_errors_rather_than_returning_an_unresolved_star() {
         // Regression. A single non-finite value
@@ -1756,7 +1713,9 @@ mod tests {
             let (m, w) = clustered(n_clusters, per, p, 0.3, 12.0);
             let t0 = vec![0.5f64; n];
 
-            let (tree, gain) = star_tree(star(&m, &w, &t0, p), None).expect("star tree");
+            let (tree, gain) =
+                star_tree_with(star(&m, &w, &t0, p), None, &mut AllPairs, Verbosity::Quiet)
+                    .expect("star tree");
             assert!(gain > 0.0);
 
             let got = splits(&tree);
@@ -1824,7 +1783,8 @@ mod tests {
         assert_eq!(result.centre_children.len(), MIN_CENTRE_MEMBERS);
         assert_eq!(result.merges.len(), n - MIN_CENTRE_MEMBERS);
 
-        let (tree, _) = star_tree(star(m, w, &t0, p), None).expect("star tree");
+        let (tree, _) = star_tree_with(star(m, w, &t0, p), None, &mut AllPairs, Verbosity::Quiet)
+            .expect("star tree");
         assert_eq!(tree.children(tree.root()).len(), MIN_CENTRE_MEMBERS);
     }
 
@@ -2175,7 +2135,9 @@ mod tests {
             assert_eq!(result.centre_children.len(), n);
             assert!(result.ancestor_means.is_empty());
 
-            let (tree, gain) = star_tree(star(&m, &w, &t0, p), None).expect("star tree");
+            let (tree, gain) =
+                star_tree_with(star(&m, &w, &t0, p), None, &mut AllPairs, Verbosity::Quiet)
+                    .expect("star tree");
             assert_eq!(gain, 0.0);
             assert_eq!(tree.n_nodes(), n + 1);
         }

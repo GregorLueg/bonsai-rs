@@ -42,6 +42,7 @@ nav:
   - Guide: guide.md
   - API reference:
       - Reconstruction: api/core.md
+      - AnnData: api/anndata.md
       - Trees: api/tree.md
       - Result types: api/types.md
       - Synthetic data: api/datasets.md

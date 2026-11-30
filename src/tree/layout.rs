@@ -988,9 +988,9 @@ fn daylight_discrepancy(
 /// Starts from [`equal_angle`] and sweeps the internal nodes from the root
 /// down, rotating child subtrees rigidly so the gaps between them equalise. A
 /// sweep is adopted only if it lowers the discrepancy and
-/// [`has_edge_crossing`] finds no crossing, so a crossing never reaches the
+/// `has_edge_crossing` finds no crossing, so a crossing never reaches the
 /// caller. The step starts at `daylight_damping` and halves up to
-/// [`DAYLIGHT_MAX_BACKTRACKS`] times until a sweep is accepted. The run stops
+/// `DAYLIGHT_MAX_BACKTRACKS` times until a sweep is accepted. The run stops
 /// when no step improves, when a sweep moves nothing by more than
 /// `daylight_angle_tol`, or after `daylight_max_sweeps`.
 ///

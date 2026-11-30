@@ -17,6 +17,7 @@ Bonsai needs come from the counts rather than from nowhere.
 ```bash
 uv pip install bonsai-rs            # numpy only; dense counts
 uv pip install "bonsai-rs[sparse]"  # adds scipy, for sparse counts
+uv pip install "bonsai-rs[anndata]" # adds anndata, for bs.anndata
 ```
 
 Wheels for Python 3.10 and up on Linux x86_64 and macOS.
@@ -38,6 +39,9 @@ newick = bs.to_newick(res.tree, labels=cell_names)
 
 `cell_totals` is each cell's UMI total over **all** genes. Leave it out and the
 row sums are used, which is only right when `counts` holds every gene.
+
+Counts in an `AnnData`? `bs.anndata.bonsai(adata, layer="counts")` reads the
+layer without a copy and leaves `adata` alone.
 
 Already have means and standard deviations? `bs.bonsai(means, sds)`.
 

@@ -9,7 +9,7 @@ use std::ops::{AddAssign, DivAssign, MulAssign, SubAssign};
 /// Floating-point types that `bonsai-rs` can store node coordinates in.
 ///
 /// Governs storage only: every reduction in this crate accumulates in `f64`
-/// (see [`wide`] and [`narrow`]).
+/// (see [`wide()`] and [`narrow()`]).
 ///
 /// ### `f32` storage wants centred means
 ///

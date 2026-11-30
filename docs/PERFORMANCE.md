@@ -6,36 +6,40 @@ this file started 2026-09-12, so rows dated then were measured on or before it.
 
 ## Now
 
-`BonsaiParams::default()` in 0.3.0 on Sanity-preprocessed Baron, 2026-10-13:
+`BonsaiParams::default()` in 0.4.0, `f32` storage, on SI section E counts
+simulated from Baron's gene means and depths, through the Rust Sanity route
+(`sanity_select` with the ingest keep test), 2026-11-30:
 
-| step | 512 | 5,000 | 10,000 | 25,000 | share at 25,000 |
-|---|---|---|---|---|---|
-| 1-2 linkage | 0.03 s | 0.9 s | 3.1 s | 12.0 s | 7% |
-| 3 polytomy | 0.01 s | 0.06 s | 0.1 s | 0.2 s | 0% |
-| 4 branch | 0.3 s | 3.8 s | 9.7 s | 12.9 s | 7% |
-| 5 SPR | 1.6 s | 20.5 s | 54.1 s | 124.7 s | 69% |
-| 6 NNI | 0.2 s | 2.2 s | 4.9 s | 14.2 s | 8% |
-| 7 branch | 0.3 s | 2.7 s | 7.6 s | 9.7 s | 5% |
-| 8 collapse | 0.02 s | 1.7 s | 3.8 s | 8.0 s | 4% |
-| total | 2.4 s | 31.8 s | 83.2 s | 181.8 s | |
+| step | 5,000 by 2,683 | 10,000 by 2,751 | 25,000 by 2,846 | share at 25,000 |
+|---|---|---|---|---|
+| 1-2 linkage | 0.9 s | 2.7 s | 9.8 s | 6% |
+| 3 polytomy | 0.05 s | 0.09 s | 0.3 s | 0% |
+| 4 branch | 2.8 s | 6.4 s | 8.5 s | 5% |
+| 5 SPR | 19.2 s | 41.6 s | 110.6 s | 69% |
+| 6 NNI | 2.1 s | 6.7 s | 19.9 s | 12% |
+| 7 branch | 2.0 s | 4.7 s | 7.7 s | 5% |
+| 8 collapse | 0.5 s | 2.1 s | 3.4 s | 2% |
+| total | 27.7 s | 64.5 s | 160.9 s | |
 
-0.1.1 took 203 s at 10,000 and 1,029 s at 25,000 on the same data and the same
-day as 0.2.0. 0.2.0 took 72.4 s and 208.3 s, 2026-09-27; its linkage took 5.9 s
-and 26.1 s, half that now, with the neighbour graph from `ann-search-rs` 0.11. From 10,000 to 25,000 cells: total `n^0.85`, SPR
-`n^0.91`, NNI `n^1.15`, linkage `n^1.49`, step 8 `n^0.83`. Two points over two gene panels, so a slope,
-not a law. On the synthetic 65,536 by 1,000 set the full search takes 215 s,
-SPR 148 s of it (226 s on 0.2.0).
+From 10,000 to 25,000 cells: total `n^1.00`, SPR `n^1.07`, NNI `n^1.19`,
+linkage `n^1.41`, step 8 `n^0.55`. Two points over two gene panels, so a slope,
+not a law.
 
-- SPR is over two thirds of the run at 25,000, but close to linear: it runs on a live
+Older numbers aren't directly comparable: 0.3.0 was timed in `f64` on the
+earlier Sanity-preprocessed Baron sets (2026-10-13), 83.2 s at 10,000 and
+181.8 s at 25,000. 0.1.1 took 203 s and 1,029 s on those sets, 0.2.0 72.4 s
+and 208.3 s. On the
+synthetic 65,536 by 1,000 set the full search took 215 s in 0.3.0, SPR 148 s
+of it (226 s on 0.2.0).
+
+- SPR is over two thirds of the run, but close to linear: it runs on a live
   tree with stable ids and builds nothing to score a move
-  ([design](DESIGN.md#search-topology)).
-- The steepest steps are now the linkage and NNI. NNI's per-move bookkeeping is
-  gone and its full edge scans are the untimed suspect.
-- The branch solves (4, 7 and 8) are a sixth of the run at 25,000 and a quarter
+  ([design](DESIGN.md#search-topology)). About half its thread time is idle in
+  small parallel regions; see [where SPR's time goes](#where-sprs-time-goes-2026-11-30).
+- The steepest steps are the linkage and NNI. NNI's three full edge scans are
+  about 14 s of its 20 s at 25,000, compute-bound at full thread use.
+- The branch solves (4, 7 and 8) are an eighth of the run at 25,000 and a fifth
   at 10,000 since the prune and up sweep went level-parallel.
-- SPR's thread utilisation has not been re-measured since the live tree; before
-  it, a sampled profile at 25,000 showed about half the thread time idle at the
-  chunk barrier.
 
 Counts to tree end to end is in [comparison](COMPARISON.md).
 
@@ -106,6 +110,7 @@ Counts to tree end to end is in [comparison](COMPARISON.md).
 | 2026-09-27 | SPR on a live tree with stable ids, accepted moves applied to the changed paths only | step 5 384.0 s to 151.8 s at 65,536 and 1,244.5 s to 321.7 s at 131,072; SPR 65k to 131k `n^1.08`; identical trees |
 | 2026-09-27 | NNI lazy phase on the live tree, with a gain index and per-round up rows | step 6 69.1 s to 41.2 s at 131,072, flat below 25,000 where the edge scans dominate; identical trees on twelve sets |
 | 2026-11-17 | Linkage `merge_adjacency` rewrites neighbour lists in place instead of re-sorting each one per merge | `linkage_tree` 3.08 to 3.19 s to 1.61 to 1.72 s at 50,000 by 100 (cnv-sc-rs bins, ten threads), identical cell groups; the merge loop is serial and was most of the busy samples |
+| 2026-11-30 | Polytomy scan resolves its stars in parallel batches, keeping the first merge in post-order | step 8 6.0 s to 3.2 s at 25,000 by 2,846 (`f32`, Rust Sanity route), identical trees at 5,000, 10,000 and 25,000; the scan was serial, main thread 83 per cent busy and workers 16 |
 
 The big wins all stop materialising things: lazy rows form only what a proposal
 reads, the NNI filter tests the star result instead of building a tree, the slot
@@ -143,6 +148,11 @@ slot per node, the NNI scan breaks ties on the lower node id.
 | 2026-09-25 | Branch tolerance 1e-8 or 1e-7 on steps 4 and 7 instead of 1e-10 | saves 5 to 25 s; at 1e-8 landed in the worse basin at both 5,000 and 10,000, recovery 0.67 to 0.54 and 0.48 to 0.38; one draw each, see [How much one real-data run says](#how-much-one-real-data-run-says) |
 | 2026-09-25 | Repeating a discarded SPR proposal from its previous target alone | step 5 43.3 s to 37.1 s at 5,000, 490 nats worse after step 5; one draw, inside the spread, so not proven harmful but not worth 14 per cent |
 | 2026-09-27 | Writing rows element by element in the up and effective-leaf steps to skip zero-filling | slower; the loops stopped vectorising |
+| 2026-11-30 | SPR lookahead: topping a small parallel region up with a prefix of the next chunk, scored on the same tree, dropped on acceptance | identical trees, SPR 20.8 s to 29.4 s at 5,000 and 47.2 s to 70.6 s at 10,000; a recheck costs about 2 ms and a fresh beam proposal 4.7 ms, so a recheck region waits on its slowest beam, and most lookahead is thrown away |
+| 2026-11-30 | Scoring a beam node's neighbours in parallel, deciding in order | identical trees, SPR 18.2 s to 19.7 s at 5,000 and 41.4 s to 46.3 s at 10,000; nested fork-join on a busy pool |
+| 2026-11-30 | `split_derivative` terms in blocks of 64, summed in order | identical bits, NNI 6.6 s to 7.2 s at 10,000; LLVM already vectorises the divisions (`fdiv.2d`) and keeps the reduction in order |
+| 2026-11-30 | `RAYON_NUM_THREADS=8`, keeping the search off the two efficiency cores | 66.6 s against 66.1 s at 10,000, flat |
+| 2026-11-30 | `VECLIB_MAXIMUM_THREADS=1` under the linkage's NN-descent GEMM | 9.7 s against 10.1 s at 25,000, inside noise, though Accelerate runs about 30 threads of its own beside rayon's ten |
 
 ## Notes
 
@@ -162,11 +172,39 @@ slot per node, the NNI scan breaks ties on the lower node id.
   that moved something (`O(n)` each, growing `n^1.96` from 8k to 32k) and
   re-proposing rechecked moves one at a time, 31 per cent of SPR's wall time.
   The accept path only mattered once those were gone.
+- **The efficiency cores behind SPR's idle threads.** 2026-11-30: eight threads
+  time the same as ten. The regions are simply too small.
 
 The acceptance path did come back later. Once proposals were cheap, the
 `O(n p)` state copy per accepted move was 23 of 42 s in SPR's first round at
 5,000 cells (2026-09-24), all sequential with nine threads idle. The slot store
 removed it.
+
+### Where SPR's time goes, 2026-11-30
+
+`f32`, 10,000 by 2,751 through the Rust Sanity route, timed per parallel region.
+The first sweep proposes 19,997 subtrees and accepts 3,345, over about 3,850
+regions; 2,450 of them hold fewer than eight proposals, mostly the rechecks
+after an acceptance. Thread utilisation by region:
+
+| region | proposals | utilisation |
+|---|---|---|
+| fresh, 8 to 15 | 7,952 | 63% |
+| fresh, 64 to 255 | 3,821 | 91% |
+| recheck, 1 | 737 | 10% |
+| recheck, 2 to 7 | 5,701 | 20 to 36% |
+
+About half of SPR's thread time is idle. The main thread is busy 4 per cent of
+the time, so the serial accept path is not what blocks. Later sweeps are mostly
+large fresh regions near full use. Of the busy time, `edge_newton_simd` takes 30
+per cent, libm `log` 18 (mostly `edge_loglik` in the beam), `split_derivative`
+15 and `up_step` 7. Two exact ways to fill the idle threads failed (see the
+table). A cheaper exact proposal, or an approximation that pays for itself, is
+what's left.
+
+The `f32` path is the one to time: bixverse and the wheel run it. In `f64`,
+step 8 was 20 s at 25,000 against 6 s in `f32`, because only the `f32` prune
+has a SIMD tier.
 
 ### Revisit radius
 

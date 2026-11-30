@@ -31,6 +31,7 @@ back still gets one, and a confident-looking one.
 ```bash
 uv pip install bonsai-rs            # numpy only; dense counts
 uv pip install "bonsai-rs[sparse]"  # adds scipy, for sparse counts
+uv pip install "bonsai-rs[anndata]" # adds anndata, for bs.anndata
 ```
 
 Wheels for Python 3.10+ on Linux x86_64 and macOS.
@@ -58,7 +59,8 @@ Poisson sampling in raw counts.
 
 ## Next
 
-- [Quickstart](quickstart.md): counts to tree, means to tree, drawing it.
+- [Quickstart](quickstart.md): counts to tree, AnnData to tree, means to tree,
+  drawing it.
 - [Guide](guide.md): the Sanity handover, units, determinism, threads, big data.
 - [API reference](api/core.md): every parameter and what each `None` becomes.
 - [Changelog](https://github.com/GregorLueg/bonsai-rs/blob/main/python/CHANGELOG.md),

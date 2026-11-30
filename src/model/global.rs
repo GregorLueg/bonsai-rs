@@ -145,12 +145,9 @@ impl<T: BonsaiFloat> UpState<T> {
     }
 }
 
-/// Write one node's up row from its parent's.
+/// Write one node's up row from its parent's, reading a settled tree.
 ///
-/// With a binary parent: the sibling diffused plus the parent's up-part;
-/// otherwise the parent's total minus this child's contribution. The total is
-/// formed per child, in the same order, so bits do not depend on which child
-/// asked.
+/// Picks the [`UpSide`] for the parent's arity and defers to [`up_step_into`].
 ///
 /// ### Params
 ///
@@ -168,51 +165,113 @@ fn up_row_into<T: BonsaiFloat>(
     up_a: (&[T], &[T]),
     out: (&mut [T], &mut [T]),
 ) {
+    let kids = tree.children(a);
+    let side = if kids.len() == 2 {
+        let o = if kids[0] == c { kids[1] } else { kids[0] };
+        UpSide::Sibling(tree.branch(o), down.means(o), down.precisions(o))
+    } else {
+        UpSide::Parent(
+            down.means(a),
+            down.precisions(a),
+            tree.branch(c),
+            down.means(c),
+            down.precisions(c),
+        )
+    };
+    up_step_into(tree.parent(a).is_none(), tree.branch(a), up_a, side, out);
+}
+
+/// What [`up_step_into`] reads besides the parent's own up row.
+pub(crate) enum UpSide<'r, T> {
+    /// The parent is binary: the other child's branch and down row.
+    Sibling(f64, &'r [T], &'r [T]),
+    /// Anything else: the parent's down row, then the node's branch and down
+    /// row, which is peeled back off the parent's total.
+    Parent(&'r [T], &'r [T], f64, &'r [T], &'r [T]),
+}
+
+/// One node's up row from its parent's.
+///
+/// With a binary parent: the sibling diffused plus the parent's up-part;
+/// otherwise the parent's total minus this child's contribution. The total is
+/// formed per child, in the same order, so bits do not depend on which child
+/// asked. The one copy of the expression: [`UpState::sweep`], the lazy rows in
+/// [`crate::search::spr`], NNI and the masked views all call it, so all give
+/// the same bits.
+///
+/// ### Params
+///
+/// * `parent_is_root` - Whether the node's parent is the root
+/// * `t_a` - Branch above the parent
+/// * `up_a` - The parent's up means and precisions
+/// * `side` - The rest of what the step reads; see [`UpSide`]
+/// * `out` - The node's up means and precisions rows, written
+pub(crate) fn up_step_into<T: BonsaiFloat>(
+    parent_is_root: bool,
+    t_a: f64,
+    up_a: (&[T], &[T]),
+    side: UpSide<'_, T>,
+    out: (&mut [T], &mut [T]),
+) {
     let (up_m, up_w) = up_a;
     let (out_m, out_w) = out;
-    let p = out_m.len();
-    let kids = tree.children(a);
-    let is_root = tree.parent(a).is_none();
-    let t_a = tree.branch(a);
-
-    if kids.len() == 2 {
-        let o = if kids[0] == c { kids[1] } else { kids[0] };
-        let t_o = tree.branch(o);
-        let (m_o, w_o) = (down.means(o), down.precisions(o));
-        for g in 0..p {
-            let (w_up, m_up) = up_part(is_root, t_a, up_w[g], up_m[g]);
-            let wo = wide(w_o[g]);
-            let wdo = wo / (1.0 + t_o * wo);
-            let mo = wide(m_o[g]);
-            let tot = wdo + w_up;
-            out_w[g] = narrow(tot);
-            out_m[g] = narrow(mo + (m_up - mo) * (w_up / tot));
+    let is_root = parent_is_root;
+    match side {
+        UpSide::Sibling(t_o, m_o, w_o) => {
+            for g in 0..out_m.len() {
+                let (w_up, m_up) = up_part(is_root, t_a, up_w[g], up_m[g]);
+                let wo = wide(w_o[g]);
+                let wdo = wo / (1.0 + t_o * wo);
+                let mo = wide(m_o[g]);
+                let tot = wdo + w_up;
+                out_w[g] = narrow(tot);
+                out_m[g] = narrow(mo + (m_up - mo) * (w_up / tot));
+            }
         }
-        return;
+        UpSide::Parent(m_a, w_a, t_c, m_c, w_c) => {
+            for g in 0..out_m.len() {
+                let (w_up, m_up) = up_part(is_root, t_a, up_w[g], up_m[g]);
+                let ma = wide(m_a[g]);
+                let tot = wide(w_a[g]) + w_up;
+                let m_tot = ma + (m_up - ma) * (w_up / tot);
+                let wc = wide(w_c[g]);
+                let wdc = wc / (1.0 + t_c * wc);
+                let rest = tot - wdc;
+                let mc = wide(m_c[g]);
+                out_w[g] = narrow(rest);
+                out_m[g] = narrow(m_tot + (m_tot - mc) * (wdc / rest));
+            }
+        }
     }
+}
 
-    let (m_a, w_a) = (down.means(a), down.precisions(a));
-    let (m_c, w_c) = (down.means(c), down.precisions(c));
-    let t_c = tree.branch(c);
-    for g in 0..p {
-        let (w_up, m_up) = up_part(is_root, t_a, up_w[g], up_m[g]);
-        let ma = wide(m_a[g]);
-        let w_tot = wide(w_a[g]) + w_up;
-        let m_tot = ma + (m_up - ma) * (w_up / w_tot);
-        let wc = wide(w_c[g]);
-        let wdc = wc / (1.0 + t_c * wc);
-        let rest = w_tot - wdc;
-        let mc = wide(m_c[g]);
-        out_w[g] = narrow(rest);
-        out_m[g] = narrow(m_tot + (m_tot - mc) * (wdc / rest));
-    }
+/// One feature of the whole tree collapsed onto a non-root node.
+///
+/// The up part sits at the parent, so it crosses the node's branch before it
+/// joins the down row. The one copy of the expression, shared by
+/// [`collapse_onto_every_node`] and the effective leaves in
+/// [`crate::search::spr`] and the masked views.
+///
+/// ### Params
+///
+/// * `t` - Branch above the node
+/// * `m_down` - Down mean
+/// * `w_down` - Down precision
+/// * `m_up` - Up mean
+/// * `w_up` - Up precision
+///
+/// ### Returns
+///
+/// The effective mean and precision, in `f64`.
+#[inline]
+pub(crate) fn eff_feature(t: f64, m_down: f64, w_down: f64, m_up: f64, w_up: f64) -> (f64, f64) {
+    let up_here = w_up / (1.0 + t * w_up);
+    let total = w_down + up_here;
+    (m_down + (m_up - m_down) * (up_here / total), total)
 }
 
 /// The up-part of a node as its children see it: its own up value diffused
 /// along the branch above it.
-///
-/// `pub(crate)` because [`crate::search::spr`]'s lazy rows must apply the
-/// identical expression, in the identical order, to get identical bits.
 ///
 /// ### Params
 ///
@@ -227,7 +286,7 @@ fn up_row_into<T: BonsaiFloat>(
 /// precision at the root, where the mean is arbitrary and is returned as zero
 /// so that the convex combinations downstream stay finite.
 #[inline]
-pub(crate) fn up_part<T: BonsaiFloat>(is_root: bool, t_a: f64, w_up: T, m_up: T) -> (f64, f64) {
+fn up_part<T: BonsaiFloat>(is_root: bool, t_a: f64, w_up: T, m_up: T) -> (f64, f64) {
     if is_root {
         (0.0, 0.0)
     } else {
@@ -290,14 +349,15 @@ pub fn collapse_onto_every_node<T: BonsaiFloat>(
         let (m_up, w_up) = (up.means(node), up.precisions(node));
         let t = tree.branch(node);
         for g in 0..p {
-            // The up part sits at the parent, so it crosses this node's branch.
-            let w_u = wide(w_up[g]);
-            let up_here = w_u / (1.0 + t * w_u);
-            let w_d = wide(w_down[g]);
-            let total = w_d + up_here;
-            let md = wide(m_down[g]);
-            m[lo + g] = narrow(md + (wide(m_up[g]) - md) * (up_here / total));
-            w[lo + g] = total;
+            let (mg, wg) = eff_feature(
+                t,
+                wide(m_down[g]),
+                wide(w_down[g]),
+                wide(m_up[g]),
+                wide(w_up[g]),
+            );
+            m[lo + g] = narrow(mg);
+            w[lo + g] = wg;
         }
     }
     Ok((m, w))

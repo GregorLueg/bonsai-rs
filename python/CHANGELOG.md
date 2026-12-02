@@ -1,5 +1,11 @@
 # News
 
+## 0.4.1
+
+Vendors `bonsai-rs` 0.4.0.
+
+- Linux aarch64 wheels. No change in results.
+
 ## 0.4.0
 
 Vendors `bonsai-rs` 0.4.0.

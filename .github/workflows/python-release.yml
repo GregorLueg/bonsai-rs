@@ -52,6 +52,9 @@ jobs:
       # The sdist would carry a `path` dependency on the parent crate. Wheels
       # only until `maturin sdist` plus a clean install has been shown to work.
       sdist: false
+      # manylinux aarch64 wheel, cross-compiled on an x86_64 runner. If it
+      # fails, the publish below is skipped for every platform.
+      linux-arm64: true
 
   # The upload has to live here. PyPI's trusted publishing matches the OIDC
   # token's `job_workflow_ref`, which for a reusable workflow points at the

@@ -18,9 +18,9 @@ classifiers = [
 ]
 
 [project.urls]
-Documentation = "https://gregorlueg.github.io/bonsai-rs/"
-Repository = "https://github.com/GregorLueg/bonsai-rs"
-Changelog = "https://github.com/GregorLueg/bonsai-rs/blob/main/python/CHANGELOG.md"
+Documentation = "https://bixverse.github.io/bonsai-rs/"
+Repository = "https://github.com/bixverse/bonsai-rs"
+Changelog = "https://github.com/bixverse/bonsai-rs/blob/main/python/CHANGELOG.md"
 
 [project.optional-dependencies]
 # Sparse counts for `sanity` / `bonsai_from_counts`. Dense counts need numpy only.

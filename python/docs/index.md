@@ -1,7 +1,7 @@
 # bonsai-rs
 
 Tree representations of single-cell data under Brownian motion. The
-[Rust crate](https://github.com/GregorLueg/bonsai-rs) does the work; this is a
+[Rust crate](https://github.com/bixverse/bonsai-rs) does the work; this is a
 thin layer over it.
 
 A clean-room implementation of Bonsai: de Groot, Morillo Leonardo, Pachkov and
@@ -63,7 +63,7 @@ Poisson sampling in raw counts.
   drawing it.
 - [Guide](guide.md): the Sanity handover, units, determinism, threads, big data.
 - [API reference](api/core.md): every parameter and what each `None` becomes.
-- [Changelog](https://github.com/GregorLueg/bonsai-rs/blob/main/python/CHANGELOG.md),
+- [Changelog](https://github.com/bixverse/bonsai-rs/blob/main/python/CHANGELOG.md),
   versioned separately from the crate.
 
 Cite the paper. This is an independent implementation and claims none of the

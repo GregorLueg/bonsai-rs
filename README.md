@@ -1,4 +1,4 @@
-[![CI](https://github.com/GregorLueg/bonsai-rs/actions/workflows/test.yml/badge.svg)](https://github.com/GregorLueg/bonsai-rs/actions/workflows/test.yml)
+[![CI](https://github.com/bixverse/bonsai-rs/actions/workflows/test.yml/badge.svg)](https://github.com/bixverse/bonsai-rs/actions/workflows/test.yml)
 [![Crates.io](https://img.shields.io/crates/v/bonsai-rs.svg)](https://crates.io/crates/bonsai-rs)
 [![docs.rs](https://img.shields.io/docsrs/bonsai-rs)](https://docs.rs/bonsai-rs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -65,7 +65,7 @@ and adds `ingest::from_sanity_output`: transpose to `[cell][gene]`, undo the
 prior shrinkage (S5), drop and report ill-conditioned genes.
 
 ```toml
-bonsai-rs = { version = "0.3", features = ["sanity"] }
+bonsai-rs = { version = "0.5", features = ["sanity"] }
 ```
 
 Name Sanity through the re-export, `bonsai_rs::sanity_sc_rs`, so its types are
@@ -148,13 +148,34 @@ tree.nodes  # pandas, one row per node, cell names on the leaves
 prints from Rust to the process's stdout, so in a notebook it lands in the
 kernel's terminal, not the cell. It covers both Sanity and the tree search.
 
-Docs at [gregorlueg.github.io/bonsai-rs](https://gregorlueg.github.io/bonsai-rs/).
+Docs at [bixverse.github.io/bonsai-rs](https://bixverse.github.io/bonsai-rs/).
 Bindings live in `python/` and version separately.
 
 ## Performance
 
-Against the published implementation on Sanity-preprocessed Baron pancreas,
-same input, same scorer:
+Counts to tree on simulated Baron pancreas counts (SI section E: 17,499 genes,
+seed 31). Rust Sanity in `f32`, then `bonsai_prepared::<f32>` at the defaults,
+scored against the tree that generated the counts. bonsai-rs 0.5.0, Apple M1
+Max, one run each, 2026-12-04:
+
+| cells | genes kept | Sanity s | tree s | Robinson-Foulds | distance recovery |
+|---|---|---|---|---|---|
+| 512 | 2,321 | 4.7 | 1.9 | 139 | 0.744 |
+| 5,000 | 2,683 | 28 | 26 | 1,296 | 0.670 |
+| 10,000 | 2,751 | 57 | 68 | 2,593 | 0.466 |
+| 25,000 | 2,846 | 137 | 165 | 6,145 | 0.504 |
+
+Counts, true trees and results are in the
+[`bench-data-v1`](https://github.com/bixverse/bonsai-rs/releases/tag/bench-data-v1)
+release; `reference/comparison/run_release.sh` reruns the lot
+([how](reference/comparison/README.md#the-readme-benchmark-data-release)).
+
+### Against the published implementation
+
+A dated record, not rerun. bonsai-rs 0.3.0, 2026-10-13, against the published
+implementation on the same simulator's counts run through the original Sanity
+binary. Those Sanity outputs are gone, so the gene sets differ from the table
+above and the rows don't compare across tables. Same input, same scorer:
 
 | cells | genes | | seconds | Robinson-Foulds | distance recovery |
 |---|---|---|---|---|---|
@@ -176,8 +197,8 @@ the published standard run, and 600 to 2,600 splits closer to the true tree.
 Distance recovery is ahead at 10,000. At 5,000 this run landed in the poorer of
 two basins and the backbone edges it, 0.578 against 0.543. At 512 it's a tie.
 Results differ with the order SPR visits subtrees in. Timings aren't like for
-like (ten threads against one process). bonsai-rs rows are 0.3.0, 2026-10-13;
-[comparison](docs/COMPARISON.md) has the caveats and the loglikelihoods.
+like (ten threads against one process). [Comparison](docs/COMPARISON.md) has
+the caveats and the loglikelihoods.
 
 ### Exact or approximate search
 
@@ -191,16 +212,18 @@ every edge. The default skips that:
 - **NNI** caches each edge's gain and rescores only near the last move. Same
   finished tree as exact on all thirteen datasets measured.
 
-Full search on the headline data above, 0.3.0, 2026-10-13:
+Full search on the benchmark data above, tree seconds only, 0.5.0, 2026-12-04:
 
 | cells | exact | approximate | loglikelihood, exact / approximate | Robinson-Foulds | recovery |
 |---|---|---|---|---|---|
-| 512 | 5.4 s | 2.4 s | -527,187 / -527,187 | 136 / 136 | 0.656 / 0.652 |
-| 5,000 | 86 s | 32 s | -5,557,728 / -5,558,390 | 1,306 / 1,304 | 0.670 / 0.543 |
-| 10,000 | 488 s | 83 s | -11,253,411 / -11,253,540 | 2,643 / 2,575 | 0.360 / 0.539 |
+| 512 | 4.1 s | 1.9 s | -476,379 / -476,391 | 137 / 139 | 0.745 / 0.744 |
+| 5,000 | 89 s | 26 s | -5,445,634 / -5,444,829 | 1,306 / 1,296 | 0.547 / 0.670 |
+| 10,000 | 443 s | 68 s | -11,088,882 / -11,089,125 | 2,642 / 2,593 | 0.407 / 0.466 |
+| 25,000 | 3,321 s | 165 s | -28,629,632 / -28,630,752 | 6,080 / 6,145 | 0.541 / 0.504 |
 
-One run each. SPR's subtree order alone moves results by more than these gaps
-([performance](docs/PERFORMANCE.md#how-much-one-real-data-run-says)).
+One run each. Exact isn't uniformly better: at 5,000 the approximate run found
+the higher likelihood. SPR's subtree order alone moves results by more than
+these gaps ([performance](docs/PERFORMANCE.md#how-much-one-real-data-run-says)).
 
 Want the search exactly as the paper specifies it? It's one setting away:
 
@@ -236,3 +259,14 @@ paper and its CC-BY-4.0 Supplementary Information, via [specs](docs/SPEC.md).
 
 Cite the paper. This is an independent implementation and claims none of the
 science.
+
+---
+
+<p align="center">
+  <a href="https://github.com/bixverse">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bixverse/.github/main/profile/assets/bixverse-dark.png">
+      <img alt="Part of bixverse" src="https://raw.githubusercontent.com/bixverse/.github/main/profile/assets/bixverse-light.png" width="240">
+    </picture>
+  </a>
+</p>

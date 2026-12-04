@@ -1,8 +1,8 @@
 site_name: bonsai-rs
 site_description: Tree representations of single-cell data under Brownian motion, in Rust.
-site_url: https://gregorlueg.github.io/bonsai-rs/
-repo_url: https://github.com/GregorLueg/bonsai-rs
-repo_name: GregorLueg/bonsai-rs
+site_url: https://bixverse.github.io/bonsai-rs/
+repo_url: https://github.com/bixverse/bonsai-rs
+repo_name: bixverse/bonsai-rs
 edit_uri: edit/main/python/docs/
 copyright: MIT licensed
 

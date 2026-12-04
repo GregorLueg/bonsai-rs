@@ -9,7 +9,7 @@ None rests on the published source, and none ever will;
 
 ## Setup
 
-The harness lives outside this repository. It builds the input once and hands
+The harness is [`reference/comparison/`](../reference/comparison/). It builds the input once and hands
 the identical cells and genes to both. Reference trees are generated on demand,
 never committed, on a private machine (which keeps NonCommercial out of it).
 
@@ -210,6 +210,26 @@ pairs for every tree.
 
 ![distance recovery at 10,000 cells, counts to tree](figures/n10000_e2e_distance_recovery.png)
 
+### Rust route on 0.5.0
+
+Rerun 2026-12-04, bonsai-rs 0.5.0 with `sanity-sc-rs` 0.4.0 and `ann-search-rs`
+0.14.0, CPU Sanity only, through `harness pipeline` rather than the Python
+bindings. The counts at 5,000 and 10,000 are byte-identical to the ones above.
+The published implementation wasn't rerun. Seconds and Robinson-Foulds to the
+generating tree:
+
+| cells | Rust Sanity, CPU | exact | RF, exact | approximate | RF, approximate |
+|---|---|---|---|---|---|
+| 512 | 4.7 | 4.1 | 137 | 1.9 | 139 |
+| 5,000 | 28.4 | 89.1 | 1,306 | 25.7 | 1,296 |
+| 10,000 | 56.5 | 442.8 | 2,642 | 67.8 | 2,593 |
+| 25,000 | 137.1 | 3,320.5 | 6,080 | 165.0 | 6,145 |
+
+Exact search gives the same Robinson-Foulds as the 0.3.0 CPU rows at all three
+shared sizes. Recovery is in the README on the selected genes, not on all
+17,499 as here, so it has no column. The inputs and results are the
+`bench-data-v1` release; `reference/comparison/run_release.sh` reruns them.
+
 ## What the trees look like
 
 Measured on the 0.3.0 trees of the [headline table](#speed-and-quality),
@@ -356,7 +376,7 @@ swap measured branch lengths for a structure that scores zero.
 gene selection, the scorer, and every figure and table script here.
 `faithfulness.py` makes the recovery table, `degeneracy.py` the zero-length
 counts, `figures.py` the layouts, scatters and fragmentation. Its README has
-the commands.
+the commands, including the `bench-data-v1` rerun of the README tables.
 
 What it leaves out is running the published implementation. Get a tree from it
 by its own documentation on the same Sanity output, save it as `theirs.nwk` in

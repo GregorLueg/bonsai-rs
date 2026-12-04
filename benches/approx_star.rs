@@ -173,7 +173,7 @@ fn scan(members: &[Member], columns: Option<&[usize]>, p: usize) -> Vec<((usize,
 
 /// Replace two members by the ancestor the merge inserts (SPEC.md section 4).
 ///
-/// The effective mean is a convex combination, not a ratio of weighted sums (see `CLAUDE.md`).
+/// The effective mean is a convex combination, not a ratio of weighted sums (see `AGENTS.md`).
 ///
 /// ### Params
 ///

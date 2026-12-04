@@ -33,7 +33,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use bonsai_rs::bonsai::BonsaiParams;
+use bonsai_rs::bonsai::{BonsaiParams, bonsai_prepared};
 use bonsai_rs::ingest::{IngestParams, PreparedData, from_sanity, from_sanity_output, prepare};
 use bonsai_rs::model::global::optimise_branch_lengths;
 use bonsai_rs::model::likelihood::NodeState;
@@ -106,7 +106,13 @@ fn run() -> Fallible<()> {
             if args.len() != 4 {
                 return Err("usage: harness sanity-rs <sim_dir> <out_dir>".into());
             }
-            sanity_rs(Path::new(&args[2]), Path::new(&args[3]))
+            sanity_rs(Path::new(&args[2]), Path::new(&args[3])).map(|_| ())
+        }
+        Some("pipeline") => {
+            if args.len() != 4 {
+                return Err("usage: harness pipeline <sim_dir> <out_dir>".into());
+            }
+            pipeline(Path::new(&args[2]), Path::new(&args[3]))
         }
         Some("prep") => {
             if args.len() != 3 {
@@ -155,7 +161,7 @@ fn run() -> Fallible<()> {
             refine_tree(Path::new(&args[2]), Path::new(&args[3]))
         }
         _ => Err(
-            "usage: harness <gen|prep|sanity-rs|ours|refine-tree|score|score-tree|rf> ...".into(),
+            "usage: harness <gen|prep|sanity-rs|pipeline|ours|refine-tree|score|score-tree|rf> ...".into(),
         ),
     }
 }
@@ -380,7 +386,7 @@ fn read_vector(path: &Path) -> Fallible<Vec<f64>> {
 /// their Sanity variances to `out/variances.txt`, which is what the truth
 /// matrix needs, plus `prep.tsv` and a copy of `truth.nwk`. `ours/truth.csv` is
 /// left to numpy, which reads `truth_ltq.npy`.
-fn sanity_rs(sim: &Path, out: &Path) -> Fallible<()> {
+fn sanity_rs(sim: &Path, out: &Path) -> Fallible<PreparedData<f32>> {
     let t0 = Instant::now();
     let text = fs::read_to_string(sim.join("counts.mtx"))?;
     let mut lines = text.lines().filter(|l| !l.starts_with('%'));
@@ -498,6 +504,36 @@ fn sanity_rs(sim: &Path, out: &Path) -> Fallible<()> {
     println!(
         "sanity-rs: {k} of {n_genes} genes kept ({} ill-conditioned dropped), ingest {ingest_secs:.1} s",
         lik.dropped.len()
+    );
+    Ok(prepared)
+}
+
+/// The route a user runs: `sanity-rs`, then `bonsai_prepared::<f32>` at the
+/// defaults on the same `PreparedData`, so nothing round-trips through text.
+/// `SEARCH=exact` switches SPR and NNI to the full search.
+///
+/// Writes what `sanity-rs` writes, plus `ours.nwk`, `ours_seconds.txt` (the
+/// sum of the crate's step times) and `steps.tsv` (one row per step).
+fn pipeline(sim: &Path, out: &Path) -> Fallible<()> {
+    let prepared = sanity_rs(sim, out)?;
+    let mut params = BonsaiParams::default();
+    spr_recheck_from_env(&mut params);
+    let res = bonsai_prepared(&prepared, Some(params), Verbosity::Quiet)?;
+    let mut table = String::from("step\tseconds\tloglik\tgain\n");
+    let mut total = 0.0f64;
+    for s in &res.steps {
+        total += s.seconds;
+        let _ = writeln!(table, "{}\t{:.3}\t{:.3}\t{:.3}", s.step, s.seconds, s.loglik, s.gain);
+    }
+    fs::write(out.join("steps.tsv"), table)?;
+    fs::write(out.join("ours_seconds.txt"), format!("{total:.3}\n"))?;
+    let labels = cell_labels(prepared.n_cells);
+    fs::write(out.join("ours.nwk"), write_newick(&res.tree, &labels)? + "\n")?;
+    println!(
+        "pipeline: {} cells by {} features, {total:.2} s, loglik {:.2}",
+        prepared.n_cells,
+        prepared.n_features(),
+        res.loglik
     );
     Ok(())
 }

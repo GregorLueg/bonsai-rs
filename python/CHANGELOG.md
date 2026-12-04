@@ -2,9 +2,10 @@
 
 ## 0.4.1
 
-Vendors `bonsai-rs` 0.4.0.
+Vendors `bonsai-rs` 0.5.0 with `ann-search-rs` 0.14.0.
 
 - Linux aarch64 wheels. No change in results.
+- Above 4,096 cells the starting tree can differ at the same seed.
 
 ## 0.4.0
 

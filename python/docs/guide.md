@@ -61,9 +61,9 @@ first call to cap it; after that it's fixed.
 On a ten-core laptop the search takes 64 seconds on 10,000 cells by 2,751 genes
 and 161 seconds on 25,000 by 2,846, in `float32` on counts simulated from Baron
 pancreas. Run time grows about linearly in cells. See
-[performance](https://github.com/GregorLueg/bonsai-rs/blob/main/docs/PERFORMANCE.md)
+[performance](https://github.com/bixverse/bonsai-rs/blob/main/docs/PERFORMANCE.md)
 and the
-[comparison](https://github.com/GregorLueg/bonsai-rs/blob/main/docs/COMPARISON.md).
+[comparison](https://github.com/bixverse/bonsai-rs/blob/main/docs/COMPARISON.md).
 
 
 ## The start tree

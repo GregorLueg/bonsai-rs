@@ -60,6 +60,33 @@ The purely synthetic track skips steps 1 to 4:
 `harness gen <dir> <n_leaves> <n_features> <noise_sd> <seed>`, then `ours` and
 `score`.
 
+## The README benchmark (data release)
+
+The numbers in the crate README come from the `bench-data-v1` release: one
+`n<size>.tar` per size (512, 5,000, 10,000, 25,000 cells, seed 31), plus
+`params.npz`, `results_release.tsv` and `SHA256SUMS`. Each tar holds
+`counts.mtx.gz`, the cell and gene names, `truth.nwk`, the simulation's draws
+and `truth_sel.npz`, the noise-free LTQs of the genes the run selected.
+
+```bash
+gh release download bench-data-v1 -D work_release/dl
+(cd work_release/dl && shasum -a 256 -c SHA256SUMS)
+for n in 512 5000 10000 25000; do
+  mkdir -p work_release/sim/n$n
+  tar -xf work_release/dl/n$n.tar -C work_release/sim/n$n
+  gunzip work_release/sim/n$n/counts.mtx.gz
+done
+./run_release.sh
+```
+
+`harness pipeline <sim> <out>` is the route a user runs: Rust Sanity in `f32`,
+then `bonsai_prepared::<f32>` at the defaults (`SEARCH=exact` for the full
+search), writing `ours.nwk`, `steps.tsv` and the timings. `prep.py truth`
+scales the true LTQs into the tree's units for `score`. The same sets come
+out of `prep.py simulate --seed 31` from the GEO counts; `prep.py freeze`
+packs them. If a later Sanity selects a gene the tar lacks, `truth` says so:
+regenerate with `simulate`.
+
 ## Figures and tables
 
 | script | makes |

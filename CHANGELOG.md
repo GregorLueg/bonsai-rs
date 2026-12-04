@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+**Breaking**
+
+- Needs `ann-search-rs` 0.14, which does not mix with earlier versions in one
+  build. No change to the `bonsai-rs` API. The NN-Descent start tree (above
+  4,096 cells) can differ at the same seed; on every simulated size measured
+  it still matches the exact tree.
+
 ## 0.4.0
 
 **Breaking**

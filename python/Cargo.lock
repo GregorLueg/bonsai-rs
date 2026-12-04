@@ -100,9 +100,9 @@ checksum = "4b46cbb362ab8752921c97e041f5e366ee6297bd428a31275b9fcf1e380f7299"
 
 [[package]]
 name = "ann-search-rs"
-version = "0.13.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "948c05bf53aedfd58b48c5ea806beda9666ee42997c5f47f77a73dcee4ab692f"
+checksum = "d0f08391a3cde49e248d63ec2eb12c6fa3304ae5246f552b5ef0e13f07b67ca9"
 dependencies = [
  "document-features",
  "faer",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "bonsai-rs"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ann-search-rs",
  "cubecl",

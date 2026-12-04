@@ -1,4 +1,4 @@
-[![CI](https://github.com/GregorLueg/bonsai-rs/actions/workflows/test.yml/badge.svg)](https://github.com/GregorLueg/bonsai-rs/actions/workflows/test.yml)
+[![CI](https://github.com/bixverse/bonsai-rs/actions/workflows/test.yml/badge.svg)](https://github.com/bixverse/bonsai-rs/actions/workflows/test.yml)
 [![Crates.io](https://img.shields.io/crates/v/bonsai-rs.svg)](https://crates.io/crates/bonsai-rs)
 [![docs.rs](https://img.shields.io/docsrs/bonsai-rs)](https://docs.rs/bonsai-rs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -148,7 +148,7 @@ tree.nodes  # pandas, one row per node, cell names on the leaves
 prints from Rust to the process's stdout, so in a notebook it lands in the
 kernel's terminal, not the cell. It covers both Sanity and the tree search.
 
-Docs at [gregorlueg.github.io/bonsai-rs](https://gregorlueg.github.io/bonsai-rs/).
+Docs at [bixverse.github.io/bonsai-rs](https://bixverse.github.io/bonsai-rs/).
 Bindings live in `python/` and version separately.
 
 ## Performance
@@ -166,7 +166,7 @@ Max, one run each, 2026-12-04:
 | 25,000 | 2,846 | 137 | 165 | 6,145 | 0.504 |
 
 Counts, true trees and results are in the
-[`bench-data-v1`](https://github.com/GregorLueg/bonsai-rs/releases/tag/bench-data-v1)
+[`bench-data-v1`](https://github.com/bixverse/bonsai-rs/releases/tag/bench-data-v1)
 release; `reference/comparison/run_release.sh` reruns the lot
 ([how](reference/comparison/README.md#the-readme-benchmark-data-release)).
 
@@ -259,3 +259,14 @@ paper and its CC-BY-4.0 Supplementary Information, via [specs](docs/SPEC.md).
 
 Cite the paper. This is an independent implementation and claims none of the
 science.
+
+---
+
+<p align="center">
+  <a href="https://github.com/bixverse">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bixverse/.github/main/profile/assets/bixverse-dark.png">
+      <img alt="Part of bixverse" src="https://raw.githubusercontent.com/bixverse/.github/main/profile/assets/bixverse-light.png" width="240">
+    </picture>
+  </a>
+</p>

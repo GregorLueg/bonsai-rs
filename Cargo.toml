@@ -5,7 +5,7 @@ edition = "2024"
 authors = ["Gregor Lueg <gregorlueg@me.com>"]
 license = "MIT"
 description = "Tree representations of high-dimensional data under Brownian motion. A clean-room Rust implementation of the Bonsai algorithm for single cell and computational biology applications."
-repository = "https://github.com/GregorLueg/bonsai-rs"
+repository = "https://github.com/bixverse/bonsai-rs"
 keywords = ["bioinformatics", "single-cell", "phylogenetics", "tree", "visualisation"]
 categories = [
     "algorithms",

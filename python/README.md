@@ -1,11 +1,11 @@
 [![PyPI](https://img.shields.io/pypi/v/bonsai-rs.svg)](https://pypi.org/project/bonsai-rs/)
-[![Docs](https://img.shields.io/badge/docs-latest-blue.svg)](https://gregorlueg.github.io/bonsai-rs/)
-[![CI](https://github.com/GregorLueg/bonsai-rs/actions/workflows/python-test.yml/badge.svg)](https://github.com/GregorLueg/bonsai-rs/actions/workflows/python-test.yml)
+[![Docs](https://img.shields.io/badge/docs-latest-blue.svg)](https://bixverse.github.io/bonsai-rs/)
+[![CI](https://github.com/bixverse/bonsai-rs/actions/workflows/python-test.yml/badge.svg)](https://github.com/bixverse/bonsai-rs/actions/workflows/python-test.yml)
 
 # bonsai-rs
 
 Tree representations of single-cell data under Brownian motion. Python
-bindings for the [bonsai-rs](https://github.com/GregorLueg/bonsai-rs) crate, a
+bindings for the [bonsai-rs](https://github.com/bixverse/bonsai-rs) crate, a
 clean-room implementation of Bonsai (de Groot et al., *Nature Biotechnology*
 2026, [doi 10.1038/s41587-026-03220-2](https://doi.org/10.1038/s41587-026-03220-2)).
 
@@ -47,7 +47,7 @@ Already have means and standard deviations? `bs.bonsai(means, sds)`.
 
 ## Docs
 
-[gregorlueg.github.io/bonsai-rs](https://gregorlueg.github.io/bonsai-rs/):
+[bixverse.github.io/bonsai-rs](https://bixverse.github.io/bonsai-rs/):
 quickstart, the Sanity handover and its sharp edges, and the API reference.
 
 ## Development
@@ -62,4 +62,4 @@ uv run --group docs mkdocs serve
 ## Licence
 
 MIT. Built from the paper and its CC-BY-4.0 Supplementary Information only;
-see [provenance](https://github.com/GregorLueg/bonsai-rs/blob/main/PROVENANCE.md) in the repository. Cite the paper.
+see [provenance](https://github.com/bixverse/bonsai-rs/blob/main/PROVENANCE.md) in the repository. Cite the paper.

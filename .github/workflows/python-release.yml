@@ -40,7 +40,7 @@ jobs:
   # Version check, tag, GitHub release and the wheel matrix. Leaves the built
   # wheels as `dist-*` artefacts.
   build:
-    uses: GregorLueg/personal-actions/.github/workflows/python-maturin-release.yml@v1
+    uses: bixverse/actions/.github/workflows/python-maturin-release.yml@v1
     with:
       # Does not mean "upload". It only checks the version against PyPI before
       # anything is built, so an already-published version costs one cheap job
@@ -62,7 +62,7 @@ jobs:
   # (pypi/warehouse#11096).
   #
   # Trusted publisher on PyPI and TestPyPI:
-  #   owner GregorLueg, repo bonsai-rs, workflow python-release.yml,
+  #   owner bixverse, repo bonsai-rs, workflow python-release.yml,
   #   environment pypi
   publish:
     name: Publish to PyPI

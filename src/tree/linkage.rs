@@ -426,7 +426,7 @@ fn merge_slots(centroids: &mut [f32], size: &mut [f64], p: usize, a: usize, b: u
     for g in 0..p {
         let ca = centroids[a * p + g] as f64;
         let cb = centroids[b * p + g] as f64;
-        // Convex combination, as in the pruning recursion (see `CLAUDE.md`).
+        // Convex combination, as in the pruning recursion (see `AGENTS.md`).
         centroids[a * p + g] = (ca + (cb - ca) * sb / total) as f32;
     }
     size[a] = total;

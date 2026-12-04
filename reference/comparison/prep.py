@@ -454,6 +454,62 @@ def select(sim: Path, sanity_dir: Path, out: Path, snr: float) -> None:
     (out / "meta.tsv").write_text(sim_meta + f"n_features\t{len(keep)}\nsnr_threshold\t{snr}\n")
 
 
+@beartype
+def _truth_columns(sim: Path, features: np.ndarray) -> np.ndarray:
+    """Noise-free LTQs of the simulated genes in ``features``, cells by genes.
+
+    Reads ``truth_ltq.npy`` (every gene, as ``simulate`` writes it) if present,
+    else ``truth_sel.npz`` (a subset, as ``freeze`` writes it).
+    """
+    full = sim / "truth_ltq.npy"
+    if full.exists():
+        return np.load(full, mmap_mode="r")[:, features]
+    sel = np.load(sim / "truth_sel.npz")
+    col_of = {int(g): i for i, g in enumerate(sel["genes"])}
+    missing = [int(g) for g in features if int(g) not in col_of]
+    if missing:
+        raise click.ClickException(f"truth_sel.npz lacks {len(missing)} selected genes, e.g. {missing[:5]}")
+    return sel["ltq"][:, [col_of[int(g)] for g in features]]
+
+
+@click.command()
+@click.option("--sim", type=click.Path(path_type=Path), required=True)
+@click.option("--out", type=click.Path(path_type=Path), required=True, help="a `harness sanity-rs` or `pipeline` output")
+@beartype
+def truth(sim: Path, out: Path) -> None:
+    """Write ``out/ours/truth.csv`` for the Rust Sanity route: the noise-free
+    LTQs of the genes in ``out/features.txt``, scaled by ``1/sqrt(v_g)`` with
+    the variances in ``out/variances.txt``, as ``select`` does for the original.
+    """
+    features = np.loadtxt(out / "features.txt", dtype=np.int64, ndmin=1)
+    variance = np.loadtxt(out / "variances.txt", dtype=np.float64, ndmin=1)
+    scaled = _truth_columns(sim, features).astype(np.float64) / np.sqrt(variance)[None, :]
+    (out / "ours").mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(scaled).write_csv(out / "ours" / "truth.csv", include_header=False, float_precision=7)
+
+
+@click.command()
+@click.option("--sim", type=click.Path(path_type=Path), required=True)
+@click.option("--run", type=click.Path(path_type=Path), required=True, help="a `harness pipeline` output")
+@click.option("--out", type=click.Path(path_type=Path), required=True)
+@beartype
+def freeze(sim: Path, run: Path, out: Path) -> None:
+    """Pack one simulation for the data release: gzipped counts, the cell and
+    gene names, the generating tree, the simulation's draws, and the
+    noise-free LTQs of the genes ``run`` selected (``truth_sel.npz``, which
+    ``truth`` reads when ``truth_ltq.npy`` is absent).
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    with (sim / "counts.mtx").open("rb") as src, gzip.open(out / "counts.mtx.gz", "wb", compresslevel=9) as dst:
+        while chunk := src.read(1 << 24):
+            dst.write(chunk)
+    for name in ("genes.tsv", "cells.tsv", "meta.tsv", "truth.nwk", "sim_params.npz"):
+        (out / name).write_bytes((sim / name).read_bytes())
+    features = np.loadtxt(run / "features.txt", dtype=np.int64, ndmin=1)
+    ltq = np.ascontiguousarray(np.load(sim / "truth_ltq.npy", mmap_mode="r")[:, features])
+    np.savez_compressed(out / "truth_sel.npz", genes=features, ltq=ltq)
+
+
 #######
 # CLI #
 #######
@@ -470,6 +526,8 @@ cli.add_command(baron)
 cli.add_command(simulate)
 cli.add_command(sanity)
 cli.add_command(select)
+cli.add_command(truth)
+cli.add_command(freeze)
 
 if __name__ == "__main__":
     cli()

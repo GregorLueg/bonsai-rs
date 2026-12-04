@@ -6,24 +6,31 @@ this file started 2026-09-12, so rows dated then were measured on or before it.
 
 ## Now
 
-`BonsaiParams::default()` in 0.4.0, `f32` storage, on SI section E counts
+`BonsaiParams::default()` in 0.5.0, `f32` storage, on SI section E counts
 simulated from Baron's gene means and depths, through the Rust Sanity route
-(`sanity_select` with the ingest keep test), 2026-11-30:
+(`harness pipeline`), one run each, 2026-12-04. The inputs are the
+`bench-data-v1` release:
 
 | step | 5,000 by 2,683 | 10,000 by 2,751 | 25,000 by 2,846 | share at 25,000 |
 |---|---|---|---|---|
-| 1-2 linkage | 0.9 s | 2.7 s | 9.8 s | 6% |
-| 3 polytomy | 0.05 s | 0.09 s | 0.3 s | 0% |
-| 4 branch | 2.8 s | 6.4 s | 8.5 s | 5% |
-| 5 SPR | 19.2 s | 41.6 s | 110.6 s | 69% |
-| 6 NNI | 2.1 s | 6.7 s | 19.9 s | 12% |
-| 7 branch | 2.0 s | 4.7 s | 7.7 s | 5% |
-| 8 collapse | 0.5 s | 2.1 s | 3.4 s | 2% |
-| total | 27.7 s | 64.5 s | 160.9 s | |
+| 1-2 linkage | 0.8 s | 3.0 s | 10.4 s | 6% |
+| 3 polytomy | 0.03 s | 0.1 s | 0.3 s | 0% |
+| 4 branch | 2.6 s | 7.4 s | 9.4 s | 6% |
+| 5 SPR | 17.7 s | 43.6 s | 111.2 s | 67% |
+| 6 NNI | 2.1 s | 6.9 s | 18.2 s | 11% |
+| 7 branch | 1.9 s | 4.7 s | 10.5 s | 6% |
+| 8 collapse | 0.5 s | 2.0 s | 5.1 s | 3% |
+| total | 25.7 s | 67.8 s | 165.0 s | |
 
-From 10,000 to 25,000 cells: total `n^1.00`, SPR `n^1.07`, NNI `n^1.19`,
-linkage `n^1.41`, step 8 `n^0.55`. Two points over two gene panels, so a slope,
-not a law.
+From 10,000 to 25,000 cells: total `n^0.97`, SPR `n^1.02`, NNI `n^1.06`,
+linkage `n^1.34`, step 8 `n^1.01`. Two points over two gene panels, so a slope,
+not a law. 0.4.0 on the same sets (2026-11-30) took 27.7 s, 64.5 s and
+160.9 s; the library is unchanged apart from `ann-search-rs` 0.14, and one run
+each doesn't separate the two.
+
+Exact search on the same sets took 89.1 s, 442.8 s and 3,320.5 s. At 25,000
+that is SPR 849 s and NNI 2,440 s: the exact NNI rescans every edge each round,
+and it's the step that scales worst there.
 
 Older numbers aren't directly comparable: 0.3.0 was timed in `f64` on the
 earlier Sanity-preprocessed Baron sets (2026-10-13), 83.2 s at 10,000 and
@@ -32,13 +39,13 @@ and 208.3 s. On the
 synthetic 65,536 by 1,000 set the full search took 215 s in 0.3.0, SPR 148 s
 of it (226 s on 0.2.0).
 
-- SPR is over two thirds of the run, but close to linear: it runs on a live
+- SPR is two thirds of the run, but close to linear: it runs on a live
   tree with stable ids and builds nothing to score a move
   ([design](DESIGN.md#search-topology)). About half its thread time is idle in
   small parallel regions; see [where SPR's time goes](#where-sprs-time-goes-2026-11-30).
-- The steepest steps are the linkage and NNI. NNI's three full edge scans are
-  about 14 s of its 20 s at 25,000, compute-bound at full thread use.
-- The branch solves (4, 7 and 8) are an eighth of the run at 25,000 and a fifth
+- The steepest step is the linkage. NNI's three full edge scans were about
+  14 s of its 20 s at 25,000 on 0.4.0, compute-bound at full thread use.
+- The branch solves (4, 7 and 8) are a sixth of the run at 25,000 and a fifth
   at 10,000 since the prune and up sweep went level-parallel.
 
 Counts to tree end to end is in [comparison](COMPARISON.md).
@@ -422,5 +429,8 @@ cargo bench --bench kernels      # single-threaded throughput per kernel
 cargo bench --bench start_tree   # does step 2 earn its keep
 cargo bench --bench merge_scan   # one round of candidate-pair scoring
 ```
+
+[Now](#now) comes from `reference/comparison/run_release.sh` on the
+`bench-data-v1` release.
 
 Check `uptime` first. An implausible speedup means a sweep that did nothing.
